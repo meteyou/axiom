@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import fs from 'node:fs'
+import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import type { Api, Model } from '@earendil-works/pi-ai'
@@ -10,8 +11,15 @@ import type { JsonRpcMessage } from '@earendil-works/pi-mcp'
 import { Type } from 'typebox'
 import { buildCodemodeDescription, createCodemodeTool, createNestedCallLogObserver } from './codemode-tool.js'
 import { McpConnectionManager } from './mcp-connection-manager.js'
-import { deleteMcpServer, loadMcpServers, parseMcpServers, saveMcpStdioServer, setMcpServerEnabled } from './mcp-config.js'
-import type { McpServerEntry } from './mcp-config.js'
+import { applyMcpPlaceholders, deleteMcpServer, loadMcpServers, mcpServerPlaceholders, parseMcpServers, saveMcpServer, setMcpServerEnabled } from './mcp-config.js'
+import {
+  deleteMcpCredentials,
+  getMcpPlaceholderStatus,
+  loadMcpPlaceholderValues,
+  resolveMcpCredential,
+  setMcpPlaceholderValues,
+} from './mcp-credential-store.js'
+import type { McpServerEntry, McpStdioServerEntry } from './mcp-config.js'
 import { createMcpScriptToolSource } from './mcp-tools.js'
 import { initDatabase } from './database.js'
 
@@ -81,7 +89,7 @@ class FakeServer {
   }
 }
 
-function stdio(name: string, extra: Partial<McpServerEntry> = {}): McpServerEntry {
+function stdio(name: string, extra: Partial<McpStdioServerEntry> = {}): McpServerEntry {
   return { name, kind: 'stdio', command: 'fake', args: [], env: {}, enabled: true, ...extra }
 }
 
@@ -112,13 +120,16 @@ describe('MCP config store', () => {
         files: { command: 'npx', args: ['-y', 'x'], env: { A: '1' }, cwd: 'sub', timeout: 5 },
         off: { command: 'x', enabled: false },
         'bad name!': { command: 'x' },
-        remote: { url: 'https://example.com/mcp' },
+        remote: { url: 'https://example.com/mcp', headers: { Authorization: 'Bearer ${T}' } },
+        legacy: { type: 'sse', url: 'https://example.com/sse' },
         broken: { args: [] },
         'my-srv': { command: 'a' },
         my_srv: { command: 'b' },
       },
     }, { warn })
-    expect(entries.map(e => e.name)).toEqual(['files', 'off', 'my-srv'])
+    expect(entries.map(e => e.name)).toEqual(['files', 'off', 'remote', 'my-srv'])
+    expect(entries[2]).toMatchObject({ kind: 'http', url: 'https://example.com/mcp', headers: { Authorization: 'Bearer ${T}' } })
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/legacy SSE transport is not supported; use the streamable HTTP URL/))
     expect(entries[0]).toMatchObject({ command: 'npx', args: ['-y', 'x'], env: { A: '1' }, cwd: 'sub', timeoutMs: 5000, enabled: true })
     expect(entries[1]!.enabled).toBe(false)
     expect(warn).toHaveBeenCalledTimes(4)
@@ -137,13 +148,13 @@ describe('MCP config store', () => {
     const file = path.join(dir, 'mcp-servers.json')
     fs.writeFileSync(file, JSON.stringify({ custom: 1, mcpServers: { a: { command: 'x', note: 'keep' }, b: { command: 'y', extra: true } } }))
     const input = { command: 'z', args: ['--v'], env: { K: 'v' }, enabled: true }
-    saveMcpStdioServer('a-2', input, { previousName: 'a', configDir: dir })
+    saveMcpServer('a-2', input, { previousName: 'a', configDir: dir })
     setMcpServerEnabled('b', false, { configDir: dir })
     let raw = JSON.parse(fs.readFileSync(file, 'utf-8'))
     expect(raw.custom).toBe(1)
     expect(raw.mcpServers).toEqual({ 'a-2': { command: 'z', note: 'keep', args: ['--v'], env: { K: 'v' }, enabled: true }, b: { command: 'y', extra: true, enabled: false } })
-    expect(() => saveMcpStdioServer('a_2', input, { configDir: dir })).toThrow(/only in "-" and "_"/)
-    expect(() => saveMcpStdioServer('bad name', input, { configDir: dir })).toThrow(/invalid server name/)
+    expect(() => saveMcpServer('a_2', input, { configDir: dir })).toThrow(/only in "-" and "_"/)
+    expect(() => saveMcpServer('bad name', input, { configDir: dir })).toThrow(/invalid server name/)
     deleteMcpServer('a-2', { configDir: dir })
     raw = JSON.parse(fs.readFileSync(file, 'utf-8'))
     expect(Object.keys(raw.mcpServers)).toEqual(['b'])
@@ -337,5 +348,134 @@ describe('MCP in codemode', () => {
     expect(row.parent_tool_call_id).toBe('parent-1')
     expect(row.output.length).toBeLessThan(30_000)
     expect(row.output).not.toContain('structuredContent')
+  })
+})
+
+describe('MCP credentials and HTTP servers', () => {
+  let dir: string
+  let httpServer: http.Server
+  let url: string
+  let failuresLeft = 0
+  let failStatus = 503
+  let requests = 0
+  let seenAuth: string[] = []
+
+  beforeEach(async () => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'axiom-mcp-cred-'))
+    failuresLeft = 0
+    failStatus = 503
+    requests = 0
+    seenAuth = []
+    httpServer = http.createServer((req, res) => {
+      requests++
+      if (req.method !== 'POST') {
+        res.writeHead(405).end()
+        return
+      }
+      seenAuth.push(String(req.headers.authorization))
+      if (failuresLeft > 0) {
+        failuresLeft--
+        res.writeHead(failStatus).end('busy')
+        return
+      }
+      let body = ''
+      req.on('data', chunk => { body += chunk })
+      req.on('end', () => {
+        const msg = JSON.parse(body) as { id?: number; method: string; params?: Record<string, unknown> }
+        if (msg.id === undefined) {
+          res.writeHead(202).end()
+          return
+        }
+        const result = msg.method === 'initialize'
+          ? { protocolVersion: msg.params?.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'http-fake', version: '1' } }
+          : msg.method === 'tools/list' ? { tools: [echo].map(t => ({ name: t.name, inputSchema: t.inputSchema })) } : {}
+        res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result }))
+      })
+    })
+    await new Promise<void>(resolve => httpServer.listen(0, '127.0.0.1', resolve))
+    url = `http://127.0.0.1:${(httpServer.address() as { port: number }).port}/mcp`
+  })
+
+  afterEach(async () => {
+    httpServer.closeAllConnections()
+    await new Promise<void>(resolve => httpServer.close(() => resolve()))
+    fs.rmSync(dir, { recursive: true, force: true })
+  })
+
+  function remote(): McpServerEntry {
+    return { name: 'remote', kind: 'http', url, headers: { Authorization: 'Bearer ${TOKEN}' }, enabled: true }
+  }
+
+  function managerFor(servers: McpServerEntry[]) {
+    return new McpConnectionManager({
+      loadServers: () => servers,
+      resolveCredential: server => resolveMcpCredential(server, { dir }),
+      resolveWorkspace: () => dir,
+      connectRetryDelaysMs: [5, 5],
+      connectTimeoutMs: 2000,
+    })
+  }
+
+  it('finds placeholders in env and headers and fills them in', () => {
+    const entry = stdio('s', { env: { A: '${X}-${Y}', B: 'plain', C: '${X}' } })
+    expect(mcpServerPlaceholders(entry)).toEqual(['X', 'Y'])
+    expect(applyMcpPlaceholders(entry, { X: '1' })).toMatchObject({ env: { A: '1-${Y}', B: 'plain', C: '1' } })
+    expect(mcpServerPlaceholders(remote())).toEqual(['TOKEN'])
+  })
+
+  it('stores values encrypted, reports only masked previews and deletes them with the server', () => {
+    setMcpPlaceholderValues('remote', { TOKEN: 'supersecret-token' }, { dir })
+    const raw = fs.readFileSync(path.join(dir, 'mcp-credentials.json'), 'utf-8')
+    expect(raw).not.toContain('supersecret-token')
+    expect(loadMcpPlaceholderValues('remote', { dir })).toEqual({ TOKEN: 'supersecret-token' })
+    const status = getMcpPlaceholderStatus(remote(), { dir })
+    expect(status).toEqual([{ name: 'TOKEN', configured: true, maskedValue: expect.not.stringContaining('secret') }])
+    expect(resolveMcpCredential(remote(), { dir })).toMatchObject({ owner: 'global', complete: true })
+    setMcpPlaceholderValues('remote', { TOKEN: null }, { dir })
+    expect(resolveMcpCredential(remote(), { dir })).toMatchObject({ complete: false, missing: ['TOKEN'] })
+    setMcpPlaceholderValues('remote', { TOKEN: 'x' }, { dir })
+    deleteMcpCredentials('remote', { dir })
+    expect(loadMcpPlaceholderValues('remote', { dir })).toEqual({})
+    expect(process.env.TOKEN).toBeUndefined()
+  })
+
+  it('does not connect without a credential and reconnects when it is set or cleared', async () => {
+    const manager = managerFor([remote()])
+    expect(manager.getConnectionInfo('remote').state).toBe('needs_credential')
+    await expect(manager.connect('remote')).rejects.toThrow(/MCP server "remote" is unavailable: needs credential.*TOKEN/)
+    expect(requests).toBe(0)
+
+    setMcpPlaceholderValues('remote', { TOKEN: 'one' }, { dir })
+    await manager.reload()
+    const first = await manager.connect('remote')
+    expect(first.tools.map(t => t.name)).toEqual(['echo'])
+    expect(seenAuth).toContain('Bearer one')
+
+    setMcpPlaceholderValues('remote', { TOKEN: 'two' }, { dir })
+    await manager.reload()
+    const second = await manager.connect('remote')
+    expect(second).not.toBe(first)
+    expect(seenAuth.at(-1)).toBe('Bearer two')
+
+    setMcpPlaceholderValues('remote', { TOKEN: null }, { dir })
+    await manager.reload()
+    expect(manager.getConnectionInfo('remote').state).toBe('needs_credential')
+    await manager.close()
+  })
+
+  it('retries transient HTTP errors and reports the status of a failed connect', async () => {
+    setMcpPlaceholderValues('remote', { TOKEN: 't' }, { dir })
+    const manager = managerFor([remote()])
+    failuresLeft = 2
+    await manager.connect('remote')
+    expect(manager.getConnectionInfo('remote').state).toBe('connected')
+    await manager.close()
+
+    const failing = managerFor([remote()])
+    failuresLeft = 100
+    failStatus = 401
+    await expect(failing.connect('remote')).rejects.toThrow(/401/)
+    expect(failing.getConnectionInfo('remote')).toMatchObject({ state: 'failed', error: expect.stringContaining('401') })
+    await failing.close()
   })
 })
