@@ -1,6 +1,6 @@
 import type { Response } from 'express'
 import type { AuthenticatedRequest } from '../../../auth.js'
-import { parseEnabledBody, parseMcpServerBody } from './schema.js'
+import { parseCredentialBody, parseEnabledBody, parseMcpServerBody } from './schema.js'
 import { createMcpService, McpServerConfigError, McpServerNotFoundError } from './service.js'
 import type { McpServiceOptions } from './service.js'
 
@@ -79,6 +79,19 @@ export function createMcpController(options: McpServiceOptions = {}) {
         res.json({ success: true })
       } catch (err) {
         handleError(res, err, 'Failed to delete MCP server')
+      }
+    },
+
+    async setCredentials(req: AuthenticatedRequest, res: Response): Promise<void> {
+      const parsed = parseCredentialBody(req.body)
+      if (!parsed.ok) {
+        res.status(400).json({ error: parsed.error })
+        return
+      }
+      try {
+        res.json({ server: await service.setCredentials(String(req.params.name), parsed.value) })
+      } catch (err) {
+        handleError(res, err, 'Failed to update MCP credentials')
       }
     },
   }
