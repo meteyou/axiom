@@ -38,13 +38,34 @@ export function parseMcpServerBody(body: unknown): ParseResult<McpServerBody> {
     return { ok: false, error: `description must be at most ${MCP_SERVER_DESCRIPTION_MAX_CHARS} characters` }
   }
 
+  let timeoutMs: number | null | undefined
+  if (b.timeout === null) timeoutMs = null
+  else if (b.timeout !== undefined) {
+    if (typeof b.timeout !== 'number' || !Number.isFinite(b.timeout) || b.timeout <= 0) {
+      return { ok: false, error: 'timeout must be a positive number of seconds' }
+    }
+    timeoutMs = Math.round(b.timeout * 1000)
+  }
+  let hiddenTools: string[] | undefined
+  if (b.hiddenTools !== undefined && b.hiddenTools !== null) {
+    if (!Array.isArray(b.hiddenTools) || b.hiddenTools.some(entry => typeof entry !== 'string')) {
+      return { ok: false, error: 'hiddenTools must be an array of strings' }
+    }
+    hiddenTools = (b.hiddenTools as string[]).map(entry => entry.trim()).filter(Boolean)
+  }
+  const extra = {
+    ...(description !== undefined ? { description } : {}),
+    ...(timeoutMs !== undefined ? { timeoutMs } : {}),
+    ...(hiddenTools !== undefined ? { hiddenTools } : {}),
+  }
+
   if (b.type === 'sse' || b.kind === 'sse') return { ok: false, error: SSE_HINT }
   const parsed = b.kind === 'http' || (b.kind === undefined && b.url !== undefined)
     ? parseHttpServer(name, b, enabled)
     : b.kind !== undefined && b.kind !== 'stdio'
       ? { ok: false as const, error: 'kind must be "stdio" or "http"' }
       : parseStdioServer(name, b, enabled)
-  return parsed.ok ? { ok: true, value: { ...parsed.value, ...(description !== undefined ? { description } : {}) } } : parsed
+  return parsed.ok ? { ok: true, value: { ...parsed.value, ...extra } } : parsed
 }
 
 function parseHttpServer(name: string, b: Record<string, unknown>, enabled: boolean): ParseResult<McpServerBody> {
@@ -135,6 +156,33 @@ function parseStdioServer(name: string, b: Record<string, unknown>, enabled: boo
   return {
     ok: true,
     value: { name, kind: 'stdio', command, args, env, ...(cwd ? { cwd } : {}), enabled },
+  }
+}
+
+export interface McpTestBody {
+  server: McpServerBody
+  /** The stored server whose saved credentials fill placeholders not entered in the form. */
+  previousName?: string
+  credentials: Record<string, string | null>
+}
+
+/** A server body plus `credentials` (entered placeholder values) and `previousName`. */
+export function parseMcpTestBody(body: unknown): ParseResult<McpTestBody> {
+  const b = toRecord(body)
+  const server = parseMcpServerBody(b)
+  if (!server.ok) return server
+  if (b.previousName !== undefined && b.previousName !== null && typeof b.previousName !== 'string') {
+    return { ok: false, error: 'previousName must be a string' }
+  }
+  const credentials = b.credentials === undefined ? { ok: true as const, value: {} } : parseCredentialBody({ values: b.credentials })
+  if (!credentials.ok) return credentials
+  return {
+    ok: true,
+    value: {
+      server: server.value,
+      ...(typeof b.previousName === 'string' && b.previousName ? { previousName: b.previousName } : {}),
+      credentials: credentials.value,
+    },
   }
 }
 
