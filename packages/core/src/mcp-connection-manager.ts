@@ -50,6 +50,10 @@ export interface McpConnectionInfo {
   tools: McpTool[]
 }
 
+export type McpTestResult =
+  | { ok: true; tools: McpTool[]; instructions?: string }
+  | { ok: false; error: string; stderrTail?: string }
+
 export interface McpConnectionManagerOptions {
   loadServers?: () => McpServerEntry[]
   /** Placeholder values for a server; defaults to the credential store. */
@@ -178,6 +182,25 @@ export class McpConnectionManager {
     return pending
   }
 
+  /**
+   * Connect `server` once with the given placeholder values on a temporary connection
+   * that is closed afterwards; saved servers and their connections are not touched.
+   */
+  async test(server: McpServerEntry, values: Record<string, string>, owner: McpCredentialOwner = MCP_GLOBAL_OWNER): Promise<McpTestResult> {
+    const slot: Slot = { server, owner, state: 'connecting', stderr: '' }
+    try {
+      const connection = await this.openOnce(slot, applyMcpPlaceholders(server, values), false)
+      const result: McpTestResult = { ok: true, tools: connection.tools, ...(connection.instructions ? { instructions: connection.instructions } : {}) }
+      await connection.client.close().catch(() => {})
+      return result
+    } catch (err) {
+      const error = isAuthRequired(err) && mcpServerUsesOAuth(server) ? MCP_NEEDS_SIGN_IN_TEXT : errorText(withHttpStatus(err))
+      return { ok: false, error, ...(slot.stderr ? { stderrTail: slot.stderr } : {}) }
+    } finally {
+      await slot.authProvider?.settled()
+    }
+  }
+
   getConnectionInfo(serverName: string, owner: McpCredentialOwner = MCP_GLOBAL_OWNER): McpConnectionInfo {
     const slot = this.slots.get(slotKey(serverName, owner))
     let state = slot?.state ?? 'disconnected'
@@ -303,7 +326,7 @@ export class McpConnectionManager {
     })
   }
 
-  private async openOnce(slot: Slot, resolved: McpServerEntry): Promise<McpConnection> {
+  private async openOnce(slot: Slot, resolved: McpServerEntry, track = true): Promise<McpConnection> {
     const { server, owner } = slot
     const workspace = (this.options.resolveWorkspace ?? (() => getWorkspaceDir()))(owner)
     const onStderr = (chunk: string): void => {
@@ -328,6 +351,7 @@ export class McpConnectionManager {
       const tools = await client.listTools()
       if (this.closed) throw new Error('Axiom is shutting down')
       if (slot.closed) throw new Error('the server configuration changed')
+      if (!track) return { server, owner, client, tools, requestTimeoutMs, ...(client.instructions ? { instructions: client.instructions } : {}) }
       const connection: McpConnection = { server, owner, client, tools, requestTimeoutMs, ...(client.instructions ? { instructions: client.instructions } : {}) }
       client.onClose(() => {
         if (slot.connection !== connection) return

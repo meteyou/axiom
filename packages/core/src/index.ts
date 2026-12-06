@@ -397,6 +397,7 @@ export {
   applyMcpPlaceholders,
   mcpServerPlaceholders,
   mcpServerUsesOAuth,
+  isMcpToolHidden,
   saveMcpServer,
   setMcpServerEnabled,
 } from './mcp-config.js'
@@ -416,6 +417,7 @@ export type {
   McpConnectionState,
   McpCredentialResolution,
   McpCredentialOwner,
+  McpTestResult,
 } from './mcp-connection-manager.js'
 export {
   MCP_CREDENTIALS_FILE,

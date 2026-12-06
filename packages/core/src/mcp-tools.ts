@@ -13,6 +13,7 @@ import type { TSchema } from 'typebox'
 import type { NamespacedAgentTool, ScriptToolSource } from './codemode-tool.js'
 import { MCP_GLOBAL_OWNER } from './mcp-connection-manager.js'
 import type { McpConnection, McpConnectionManager, McpCredentialOwner } from './mcp-connection-manager.js'
+import { isMcpToolHidden } from './mcp-config.js'
 import type { McpServerEntry } from './mcp-config.js'
 import type { ToolNamespace } from './tool-search.js'
 
@@ -127,7 +128,7 @@ function adaptConnection(
     ...(server.description ? { description: server.description } : {}),
     ...(connection.instructions ? { instructions: connection.instructions } : {}),
   }
-  return connection.tools.map(tool => {
+  return connection.tools.filter(tool => !isMcpToolHidden(server.hiddenTools, tool.name)).map(tool => {
     const name = createMcpToolName(server.name, tool.name, candidate => taken.has(candidate))
     taken.add(name)
     return createMcpAgentTool(manager, connection, tool, name, namespace)
