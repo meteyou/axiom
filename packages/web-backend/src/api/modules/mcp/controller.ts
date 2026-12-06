@@ -95,6 +95,51 @@ export function createMcpController(service: McpService) {
       }
     },
 
+    async startOwnSignIn(req: AuthenticatedRequest, res: Response): Promise<void> {
+      const user = currentUser(req, res)
+      if (!user) return
+      try {
+        res.json(await service.startUserSignIn(user, String(req.params.name), requestOrigin(req)))
+      } catch (err) {
+        handleError(res, err, 'Failed to start the sign-in')
+      }
+    },
+
+    getOwnSignInStatus(req: AuthenticatedRequest, res: Response): void {
+      const user = currentUser(req, res)
+      if (!user) return
+      try {
+        res.json(service.getUserSignInStatus(user, String(req.params.loginId)))
+      } catch (err) {
+        handleError(res, err, 'Failed to read the sign-in status')
+      }
+    },
+
+    async completeOwnSignIn(req: AuthenticatedRequest, res: Response): Promise<void> {
+      const parsed = parseSignInCompleteBody(req.body)
+      if (!parsed.ok) {
+        res.status(400).json({ error: parsed.error })
+        return
+      }
+      const user = currentUser(req, res)
+      if (!user) return
+      try {
+        res.json({ server: await service.completeUserSignIn(user, String(req.params.name), parsed.value.loginId, parsed.value.redirectUrl) })
+      } catch (err) {
+        handleError(res, err, 'Failed to complete the sign-in')
+      }
+    },
+
+    async ownSignOut(req: AuthenticatedRequest, res: Response): Promise<void> {
+      const user = currentUser(req, res)
+      if (!user) return
+      try {
+        res.json({ server: await service.userSignOut(user, String(req.params.name)) })
+      } catch (err) {
+        handleError(res, err, 'Failed to sign out')
+      }
+    },
+
     listServers(_req: AuthenticatedRequest, res: Response): void {
       try {
         res.json({ servers: service.listServers() })

@@ -356,3 +356,100 @@ describe('MCP OAuth sign-in for the instance', () => {
     expect((await call('POST', '/servers/static/oauth/start', {}, { origin: 'http://localhost:3000' })).status).toBe(400)
   })
 })
+
+describe('MCP OAuth sign-in per user', () => {
+  const userCredentialsFile = () => path.join(tempDataDir, 'users', 'user', 'mcp-credentials.json')
+
+  beforeEach(() => {
+    fs.rmSync(userCredentialsFile(), { force: true })
+  })
+
+  async function ownServer() {
+    const { body } = await call('GET', '/me/servers', undefined, { token: userToken })
+    return body.servers.find(s => s.name === 'remote')!
+  }
+
+  async function waitForOwnState(state: string) {
+    for (let i = 0; i < 100; i++) {
+      const entry = await ownServer()
+      if (entry.state === state) return entry
+      await new Promise(r => setTimeout(r, 20))
+    }
+    throw new Error(`remote never reached ${state} for the user`)
+  }
+
+  async function addPerUserServer() {
+    expect((await call('POST', '/servers', { name: 'remote', url: `${fake.base}/mcp`, credentialMode: 'per_user' })).status).toBe(201)
+  }
+
+  async function ownSignIn() {
+    const started = await call('POST', '/me/servers/remote/oauth/start', {}, { token: userToken, origin: 'http://localhost:3000' })
+    expect(started.body).toMatchObject({ status: 'pending', usesCallback: true })
+    const target = await fake.authorize(started.body.authUrl)
+    expect((await fetch(`${baseUrl}${target.pathname}${target.search}`)).status).toBe(200)
+    const status = await call('GET', `/me/oauth/status/${started.body.loginId}`, undefined, { token: userToken })
+    expect(status.body).toMatchObject({ status: 'completed', server: { credentialSource: 'own', oauth: { signedIn: true } } })
+    return started.body
+  }
+
+  it('shared: refuses a personal sign-in', async () => {
+    await addServer()
+    expect((await ownServer()).oauth).toBeNull()
+    const res = await call('POST', '/me/servers/remote/oauth/start', {}, { token: userToken, origin: 'http://localhost:3000' })
+    expect(res.status).toBe(403)
+  })
+
+  it('per_user: needs an own sign-in, ignores the instance sign-in and uses the own connection', async () => {
+    await addPerUserServer()
+    await signInViaCallback()
+    expect((await call('GET', '/servers')).body.servers.find(s => s.name === 'remote')).toMatchObject({ oauth: { signedIn: true } })
+
+    expect(await ownServer()).toMatchObject({ state: 'needs_sign_in', credentialSource: 'none', oauth: { signedIn: false } })
+    await expect(manager.connect('remote', '2')).rejects.toThrow()
+
+    await ownSignIn()
+    expect(fs.readFileSync(userCredentialsFile(), 'utf-8')).not.toMatch(/at-\d|access_token/)
+    const connection = await manager.connect('remote', '2')
+    expect(connection.owner).toBe('2')
+    expect(await waitForOwnState('connected')).toMatchObject({ credentialSource: 'own', toolCount: 1 })
+    expect((await call('GET', '/servers')).body.servers.find(s => s.name === 'remote')).toMatchObject({ ownCredentialCount: 1 })
+
+    const out = await call('DELETE', '/me/servers/remote/oauth', undefined, { token: userToken })
+    expect(out.status).toBe(200)
+    expect(out.body.server).toMatchObject({ state: 'needs_sign_in', credentialSource: 'none', oauth: { signedIn: false } })
+    expect((await call('GET', '/servers')).body.servers.find(s => s.name === 'remote')).toMatchObject({ oauth: { signedIn: true } })
+  })
+
+  it('per_user_or_shared: uses the instance sign-in until the user signs in', async () => {
+    await addServer({ credentialMode: 'per_user_or_shared' })
+    await signInViaCallback()
+    await waitForState('remote', 'connected')
+
+    expect(await ownServer()).toMatchObject({ credentialSource: 'shared', oauth: { signedIn: false } })
+    expect((await manager.connect('remote', '2')).owner).toBe('global')
+
+    const started = await call('POST', '/me/servers/remote/oauth/start', {}, { token: userToken, origin: 'http://192.168.1.20:3000' })
+    expect(started.body).toMatchObject({ status: 'pending', usesCallback: false })
+    expect(await ownServer()).toMatchObject({ credentialSource: 'shared' })
+    const redirected = await fake.authorize(started.body.authUrl)
+    expect((await call('POST', '/me/servers/remote/oauth/complete', { loginId: started.body.loginId, redirectUrl: redirected.href })).status).toBe(404)
+    const done = await call('POST', '/me/servers/remote/oauth/complete', { loginId: started.body.loginId, redirectUrl: redirected.href }, { token: userToken })
+    expect(done.status).toBe(200)
+    expect(done.body.server).toMatchObject({ credentialSource: 'own', oauth: { signedIn: true } })
+    expect((await manager.connect('remote', '2')).owner).toBe('2')
+
+    await call('DELETE', '/me/servers/remote/oauth', undefined, { token: userToken })
+    expect(await ownServer()).toMatchObject({ credentialSource: 'shared', oauth: { signedIn: false } })
+    expect((await manager.connect('remote', '2')).owner).toBe('global')
+  })
+
+  it('keeps another user out of a pending sign-in and removes the tokens with the server', async () => {
+    await addPerUserServer()
+    const started = await call('POST', '/me/servers/remote/oauth/start', {}, { token: userToken, origin: 'http://localhost:3000' })
+    expect((await call('GET', `/oauth/status/${started.body.loginId}`)).status).toBe(404)
+    await ownSignIn()
+    expect(JSON.parse(fs.readFileSync(userCredentialsFile(), 'utf-8')).servers.remote).toBeDefined()
+    expect((await call('DELETE', '/servers/remote')).status).toBe(200)
+    expect(JSON.parse(fs.readFileSync(userCredentialsFile(), 'utf-8')).servers.remote).toBeUndefined()
+  })
+})

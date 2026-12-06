@@ -3,7 +3,7 @@
     <DialogContent class="max-w-lg">
       <DialogHeader>
         <DialogTitle>{{ $t('mcp.signIn.title', { name: server?.name ?? '' }) }}</DialogTitle>
-        <DialogDescription>{{ $t('mcp.signIn.description') }}</DialogDescription>
+        <DialogDescription>{{ $t(personal ? 'mcp.signIn.personalDescription' : 'mcp.signIn.description') }}</DialogDescription>
       </DialogHeader>
 
       <Alert v-if="error" variant="destructive">
@@ -43,10 +43,13 @@ import { useMcpApi } from '~/api/mcp'
 
 const POLL_INTERVAL_MS = 1500
 
-const props = defineProps<{ server: McpServer | null }>()
+const props = defineProps<{ server: Pick<McpServer, 'name'> | null; personal?: boolean }>()
 const emit = defineEmits<{ close: []; signedIn: [] }>()
 
 const mcpApi = useMcpApi()
+const api = computed(() => props.personal
+  ? { start: mcpApi.startOwnSignIn, status: mcpApi.getOwnSignInStatus, complete: mcpApi.completeOwnSignIn }
+  : { start: mcpApi.startSignIn, status: mcpApi.getSignInStatus, complete: mcpApi.completeSignIn })
 const login = ref<{ loginId: string; authUrl: string; usesCallback: boolean } | null>(null)
 const error = ref<string | null>(null)
 const pastedUrl = ref('')
@@ -70,7 +73,7 @@ function finish() {
 
 async function poll(loginId: string) {
   try {
-    const status = await mcpApi.getSignInStatus(loginId)
+    const status = await api.value.status(loginId)
     if (login.value?.loginId !== loginId) return
     if (status.status === 'completed') return finish()
     if (status.status === 'error') {
@@ -91,7 +94,7 @@ watch(() => props.server, async (server) => {
   pastedUrl.value = ''
   if (!server) return
   try {
-    const start = await mcpApi.startSignIn(server.name)
+    const start = await api.value.start(server.name)
     if (props.server !== server) return
     if (start.status === 'completed') return finish()
     login.value = start
@@ -106,7 +109,7 @@ async function submitPasted() {
   submitting.value = true
   error.value = null
   try {
-    await mcpApi.completeSignIn(props.server.name, login.value.loginId, pastedUrl.value.trim())
+    await api.value.complete(props.server.name, login.value.loginId, pastedUrl.value.trim())
     finish()
   } catch (err) {
     error.value = (err as Error).message
