@@ -5,6 +5,7 @@ import { isValidUsername } from './username.js'
 import { listEmailAccounts, deleteEmailAccount } from './email-account-store.js'
 import { getUploadsDir, parseUploadsMetadata } from './uploads.js'
 import { getBootstrapAdminId, resolveUserPaths } from './user-scope.js'
+import { deleteAllMcpCredentials, mcpUserCredentialStoreOptions } from './mcp-credential-store.js'
 import { removeUserFromMemorySnapshots } from './memory-snapshot.js'
 
 export interface UserPurgeResult {
@@ -51,6 +52,16 @@ function removeUploads(db: Database, userId: number): number {
   return deleted
 }
 
+/** Looks the user up without the `deleted_at` filter: callers soft-delete the row before purging. */
+function removeMcpCredentials(db: Database, userId: number): void {
+  const row = db.prepare('SELECT username FROM users WHERE id = ?').get(userId) as { username: string } | undefined
+  if (!row) return
+  const paths = resolveUserPaths(row.username, userId === getBootstrapAdminId(db))
+  // Legacy names like `..` would resolve outside the user's own folder.
+  if (paths.userDir && path.basename(paths.userDir) !== row.username) return
+  deleteAllMcpCredentials(mcpUserCredentialStoreOptions(paths))
+}
+
 export function listUserActiveTaskIds(db: Database, userId: number): string[] {
   return (db.prepare("SELECT id FROM tasks WHERE owner_user_id = ? AND status IN ('running', 'paused')")
     .all(userId) as Array<{ id: string }>).map(row => row.id)
@@ -75,6 +86,8 @@ export function purgeUserData(db: Database, userId: number): UserPurgeResult {
   for (const id of accountIds) {
     if (deleteEmailAccount(id)) deletedEmailAccounts += 1
   }
+
+  removeMcpCredentials(db, userId)
 
   const deletedUploads = removeUploads(db, userId)
   const sessionIds = collectSessionIds(db, userId)
