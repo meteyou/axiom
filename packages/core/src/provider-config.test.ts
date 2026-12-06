@@ -30,6 +30,7 @@ import {
   presetSupportsTransport,
 } from './provider-config.js'
 import { encrypt, decrypt, maskApiKey } from './encryption.js'
+import { __setPiCatalogForTests } from './pi-catalog.js'
 import { Agent as PiAgent } from '@earendil-works/pi-agent-core'
 import type { Api, Model } from '@earendil-works/pi-ai'
 import fs from 'node:fs'
@@ -1443,10 +1444,22 @@ describe('getAvailableModels', () => {
   })
 
   it('resolveModelTemperature applies pi-ai catalog Kimi K2 constraints for OpenCode presets', () => {
-    expect(resolveModelTemperature({ providerType: 'opencode-go' as const }, 'kimi-k2.7-code', 0)).toBe(1)
-    expect(resolveModelTemperature({ providerType: 'opencode-zen' as const }, 'kimi-k2.6', 0)).toBe(1)
-    expect(resolveModelTemperature({ providerType: 'opencode-zen' as const }, 'kimi-k2.5', 0)).toBe(1)
-    expect(resolveModelTemperature({ providerType: 'opencode-go' as const }, 'glm-5.3', 0)).toBe(0)
+    const kimiModel = (id: string, provider: string, reasoning = true) => ({
+      id, name: id, api: 'openai-completions', provider, baseUrl: 'https://opencode.ai/zen/v1', reasoning,
+      input: ['text'], contextWindow: 262_144, maxTokens: 32_768, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    }) as Model<Api>
+    __setPiCatalogForTests({
+      'opencode-go': { checkedAt: Date.now(), lastModified: Date.now(), models: [kimiModel('kimi-k2.7-code', 'opencode-go')] },
+      opencode: { checkedAt: Date.now(), lastModified: Date.now(), models: [kimiModel('kimi-k2.6', 'opencode'), kimiModel('kimi-k2-instruct', 'opencode', false)] },
+    })
+    try {
+      expect(resolveModelTemperature({ providerType: 'opencode-go' as const }, 'kimi-k2.7-code', 0)).toBe(1)
+      expect(resolveModelTemperature({ providerType: 'opencode-zen' as const }, 'kimi-k2.6', 0)).toBe(1)
+      expect(resolveModelTemperature({ providerType: 'opencode-zen' as const }, 'kimi-k2-instruct', 0)).toBe(0)
+      expect(resolveModelTemperature({ providerType: 'opencode-go' as const }, 'glm-5.3', 0)).toBe(0)
+    } finally {
+      __setPiCatalogForTests(undefined)
+    }
   })
 
   it('presetSupportsTextVerbosity is true only for openai-codex-responses presets', () => {
@@ -1511,7 +1524,7 @@ describe('OpenCode Zen/Go catalog presets (sourced from pi-ai)', () => {
     const ids = getAvailableModels('opencode-go').map(m => m.id)
     expect(ids.length).toBeGreaterThan(0)
     expect(ids).toContain('glm-5.3')
-    expect(ids).toContain('kimi-k2.7-code')
+    expect(ids).toContain('kimi-k3')
   })
 
   it('getAvailableModels resolves the OpenCode Zen catalog from pi-ai', () => {

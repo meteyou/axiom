@@ -41,6 +41,11 @@ describe('image model catalog', () => {
     expect(ids).not.toContain('anthropic/claude-sonnet-4.5')
   })
 
+  it('routes OpenRouter models pi-ai serves over chat completions through the Image API', () => {
+    expect(getImageApiForType('openrouter')).toBe('openrouter-images')
+    expect(buildImageModel(openRouterProvider(), 'google/gemini-3.1-flash-image').api).toBe('openrouter-images')
+  })
+
   it('offers Axiom-maintained catalogs for OpenAI (API key) and ChatGPT (Codex login)', () => {
     expect(getAvailableImageModels('openai').map(m => m.id)).toEqual([
       'gpt-image-2.6-flare', 'gpt-image-2.6-sunburst', 'gpt-image-2.5-flare', 'gpt-image-2.5-sunburst', 'gpt-image-2', 'gpt-image-1.5', 'gpt-image-1', 'gpt-image-1-mini',
