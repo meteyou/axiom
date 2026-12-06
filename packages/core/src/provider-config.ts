@@ -20,10 +20,10 @@ import type { ModelInputModalityContract, ModelThinkingLevelMapContract, Provide
 /**
  * Claude Code CLI version to advertise in the user-agent header for Anthropic requests.
  * This ensures Anthropic treats requests as coming from a Claude Code client.
- * Model headers override pi-ai's own OAuth user-agent, so keep this in sync with
+ * Model headers override pi-ai's own OAuth user-agent, so this must never fall behind
  * `claudeCodeVersion` in `@earendil-works/pi-ai/dist/api/anthropic-messages.js`.
  */
-export const CLAUDE_CODE_VERSION = '2.1.287'
+export const CLAUDE_CODE_VERSION = '2.1.337'
 
 /**
  * Supported provider types with presets
