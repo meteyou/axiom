@@ -161,7 +161,7 @@ Only the keys relevant to the chosen `provider` are read — the others are igno
 
 Always available to the chat agent and to background task agents (never to memory consolidation). A script tool: the agent writes a JavaScript script that calls its own tools — in parallel, chained, filtered — and only the script's output reaches the model. Each cronjob can switch it off (inherit / on / off). The tool description tells the agent when a script pays off (batching, chaining, filtering) and when a single call should go direct.
 
-**Where to configure:** only the [per-cronjob three-way control](../web-ui/cronjobs#codemode). Full details — use cases, limits, the spill folder: [Codemode](./codemode).
+**Where to configure:** switch it off per cronjob in its [tool overrides](../web-ui/cronjobs#tool-overrides). Full details — use cases, limits, the spill folder: [Codemode](./codemode).
 
 ## Renamed tools
 

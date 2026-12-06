@@ -1641,7 +1641,7 @@ describe('TaskRunner', () => {
 
     it('never gives codemode to memory consolidation', async () => {
       expect(toolNames(await startAndCapture('consolidation'))).not.toContain('codemode')
-      expect(toolNames(await startAndCapture('consolidation', { codemode: 'on' }))).not.toContain('codemode')
+      expect(toolNames(await startAndCapture('consolidation', { toolsOverride: '[]', toolsOverrideVersion: 2 }))).not.toContain('codemode')
     })
 
     it('carries the codemode guideline in the tool description, not in the system prompt', async () => {
@@ -1651,13 +1651,13 @@ describe('TaskRunner', () => {
       expect(codemodeTool?.description).toContain('Promise.allSettled')
     })
 
-    it('disables codemode via a cronjob override "off"', async () => {
-      expect(toolNames(await startAndCapture('cronjob', { codemode: 'off' }))).not.toContain('codemode')
+    it('disables codemode when the cronjob tool list disables it', async () => {
+      expect(toolNames(await startAndCapture('cronjob', { toolsOverride: JSON.stringify(['codemode']), toolsOverrideVersion: 2 }))).not.toContain('codemode')
     })
 
-    it('keeps codemode for a cronjob override of "on" or null (inherit)', async () => {
-      expect(toolNames(await startAndCapture('cronjob', { codemode: 'on' }))).toContain('codemode')
-      expect(toolNames(await startAndCapture('cronjob', { codemode: null }))).toContain('codemode')
+    it('keeps codemode when the cronjob tool list does not disable it', async () => {
+      expect(toolNames(await startAndCapture('cronjob', { toolsOverride: JSON.stringify(['shell']), toolsOverrideVersion: 2 }))).toContain('codemode')
+      expect(toolNames(await startAndCapture('cronjob', { toolsOverride: null }))).toContain('codemode')
     })
 
     it('gives memory consolidation the restricted memory tool set instead of the task tools', async () => {
@@ -1831,7 +1831,7 @@ return r + s;`,
         },
       }
       const { codemode, runner } = await startCodemodeTask([readFileTool, secretTool], {
-        overrides: { codemode: 'on', toolsOverride: JSON.stringify(['secret_tool']), toolsOverrideVersion: 2 },
+        overrides: { toolsOverride: JSON.stringify(['secret_tool']), toolsOverrideVersion: 2 },
       })
       try {
         const result = await codemode.execute('parent-1', {

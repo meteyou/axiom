@@ -7,9 +7,6 @@ import { TOOL_NAMES_FORMAT_VERSION, migrateDisabledToolNames } from './contracts
 
 export type ScheduledTaskActionType = 'task' | 'injection'
 
-/** Per-cronjob codemode override. `null` = inherit the global `codemode.tasks` setting. */
-export type ScheduledTaskCodemode = 'on' | 'off'
-
 export interface ScheduledTask {
   id: string
   name: string
@@ -33,7 +30,6 @@ export interface ScheduledTask {
   attachedSkills: string[] | null
   /** Thinking level for the spawned task; `null` = the background default at run time. */
   thinkingLevel: SettingsThinkingLevel | null
-  codemode: ScheduledTaskCodemode | null
   ownerUserId: number | null
   lastRunAt: string | null
   lastRunTaskId: string | null
@@ -53,7 +49,6 @@ export interface CreateScheduledTaskInput {
   toolsOverride?: string | null
   attachedSkills?: string[] | null
   thinkingLevel?: SettingsThinkingLevel | null
-  codemode?: ScheduledTaskCodemode | null
   /** Defaults to the bootstrap admin. */
   ownerUserId?: number
 }
@@ -76,8 +71,6 @@ export interface UpdateScheduledTaskInput {
   attachedSkills?: string[] | null
   /** `null` resets to the background default. */
   thinkingLevel?: SettingsThinkingLevel | null
-  /** `null` resets to inherit (global task setting). */
-  codemode?: ScheduledTaskCodemode | null
   lastRunAt?: string
   lastRunTaskId?: string
   lastRunStatus?: string
@@ -97,7 +90,6 @@ interface ScheduledTaskRow {
   system_prompt_override: string | null
   attached_skills: string | null
   thinking_level: string | null
-  codemode: string | null
   owner_user_id: number | null
   last_run_at: string | null
   last_run_task_id: string | null
@@ -140,7 +132,6 @@ function rowToScheduledTask(row: ScheduledTaskRow): ScheduledTask {
     systemPromptOverride: row.system_prompt_override,
     attachedSkills: parseAttachedSkills(row.attached_skills),
     thinkingLevel: normalizeThinkingLevel(row.thinking_level) ?? null,
-    codemode: row.codemode === 'on' || row.codemode === 'off' ? row.codemode : null,
     ownerUserId: row.owner_user_id ?? null,
     lastRunAt: row.last_run_at,
     lastRunTaskId: row.last_run_task_id,
@@ -226,6 +217,56 @@ export function migrateScheduledTaskToolOverrides(db: Database): void {
 }
 
 /**
+ * Moves the retired per-cronjob `codemode` column into the tool list: an "off"
+ * override adds `codemode` to the disabled tools. The column is cleared once
+ * consumed, which keeps the migration idempotent. Must run after
+ * `migrateScheduledTaskToolOverrides` so lists are on the current format.
+ */
+export function migrateScheduledTaskCodemodeOverrides(db: Database): void {
+  const columns = db.prepare('PRAGMA table_info(scheduled_tasks)').all() as { name: string }[]
+  if (!columns.some(column => column.name === 'codemode')) return
+
+  const rows = db.prepare(
+    'SELECT id, codemode, tools_override, tools_override_version FROM scheduled_tasks WHERE codemode IS NOT NULL',
+  ).all() as { id: string; codemode: string; tools_override: string | null; tools_override_version: number | null }[]
+  if (rows.length === 0) return
+
+  const clear = db.prepare('UPDATE scheduled_tasks SET codemode = NULL WHERE id = ?')
+  const disable = db.prepare('UPDATE scheduled_tasks SET tools_override = ?, tools_override_version = ?, codemode = NULL WHERE id = ?')
+  let disabledCount = 0
+  db.transaction(() => {
+    for (const row of rows) {
+      if (row.codemode !== 'off') {
+        clear.run(row.id)
+        continue
+      }
+      let names: string[] = []
+      if (row.tools_override !== null && row.tools_override !== '') {
+        let parsed: unknown
+        try {
+          parsed = JSON.parse(row.tools_override)
+        } catch {
+          parsed = undefined
+        }
+        if (row.tools_override_version !== TOOL_NAMES_FORMAT_VERSION
+          || !Array.isArray(parsed) || !parsed.every((name): name is string => typeof name === 'string')) {
+          console.warn(`[db] Cronjob ${row.id}: codemode "off" not migrated, its tool override is not a current tool list`)
+          continue
+        }
+        names = parsed
+      }
+      if (!names.includes('codemode')) names.push('codemode')
+      disable.run(JSON.stringify(names), TOOL_NAMES_FORMAT_VERSION, row.id)
+      disabledCount++
+    }
+  })()
+
+  if (disabledCount > 0) {
+    console.log(`[db] Moved ${disabledCount} cronjob codemode "off" override(s) into the disabled tools`)
+  }
+}
+
+/**
  * Initialize the scheduled_tasks table in the database
  */
 export function initScheduledTasksTable(db: Database): void {
@@ -268,8 +309,8 @@ export class ScheduledTaskStore {
     const now = new Date().toISOString().replace('T', ' ').slice(0, 19)
 
     this.db.prepare(`
-      INSERT INTO scheduled_tasks (id, name, prompt, schedule, action_type, provider, enabled, tools_override, tools_override_version, attached_skills, thinking_level, codemode, owner_user_id, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO scheduled_tasks (id, name, prompt, schedule, action_type, provider, enabled, tools_override, tools_override_version, attached_skills, thinking_level, owner_user_id, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       id,
       input.name,
@@ -282,7 +323,6 @@ export class ScheduledTaskStore {
       TOOL_NAMES_FORMAT_VERSION,
       serializeAttachedSkills(input.attachedSkills ?? null),
       input.thinkingLevel ?? null,
-      input.codemode ?? null,
       input.ownerUserId ?? getBootstrapAdminId(this.db),
       now,
       now,
@@ -369,10 +409,6 @@ export class ScheduledTaskStore {
     if (input.thinkingLevel !== undefined) {
       setClauses.push('thinking_level = ?')
       params.push(input.thinkingLevel)
-    }
-    if (input.codemode !== undefined) {
-      setClauses.push('codemode = ?')
-      params.push(input.codemode)
     }
     if (input.lastRunAt !== undefined) {
       setClauses.push('last_run_at = ?')

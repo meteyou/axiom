@@ -5,7 +5,6 @@ import { ScheduledTaskStore, canAccess, validateCronExpression, cronToHumanReada
 import type { SettingsThinkingLevel } from '@axiom/core'
 import { jwtMiddleware } from '../auth.js'
 import type { AuthenticatedRequest } from '../auth.js'
-import type { ScheduledTaskCodemode } from '@axiom/core'
 
 export interface CronjobsRouterOptions {
   db: Database
@@ -25,14 +24,6 @@ function parseThinkingLevelBody(value: unknown): { ok: true; value: SettingsThin
   const level = normalizeThinkingLevel(value)
   if (!level) return { ok: false, error: `thinkingLevel must be one of: ${SETTINGS_THINKING_LEVELS.join(', ')}` }
   return { ok: true, value: level }
-}
-
-/** `undefined` = not sent, `null` = inherit, `'on'`/`'off'` = explicit override. */
-function parseCodemodeBody(value: unknown): { ok: true; value: ScheduledTaskCodemode | null | undefined } | { ok: false; error: string } {
-  if (value === undefined) return { ok: true, value: undefined }
-  if (value === null || value === '') return { ok: true, value: null }
-  if (value === 'on' || value === 'off') return { ok: true, value }
-  return { ok: false, error: "codemode must be 'on', 'off' or null" }
 }
 
 function parseToolNameList(raw: string): string[] | null {
@@ -197,7 +188,7 @@ export function createCronjobsRouter(options: CronjobsRouterOptions): Router {
    */
   router.post('/', (req: AuthenticatedRequest, res) => {
     try {
-      const { name, prompt, schedule, actionType, provider, enabled, toolsOverride, attachedSkills, thinkingLevel, codemode } = req.body as {
+      const { name, prompt, schedule, actionType, provider, enabled, toolsOverride, attachedSkills, thinkingLevel } = req.body as {
         name?: string
         prompt?: string
         schedule?: string
@@ -207,7 +198,6 @@ export function createCronjobsRouter(options: CronjobsRouterOptions): Router {
         toolsOverride?: unknown
         attachedSkills?: string[] | null
         thinkingLevel?: string | null
-        codemode?: string | null
       }
 
       const thinking = parseThinkingLevelBody(thinkingLevel)
@@ -216,11 +206,6 @@ export function createCronjobsRouter(options: CronjobsRouterOptions): Router {
         return
       }
 
-      const codemodeParsed = parseCodemodeBody(codemode)
-      if (!codemodeParsed.ok) {
-        res.status(400).json({ error: codemodeParsed.error })
-        return
-      }
 
       if (!name || !prompt || !schedule) {
         res.status(400).json({ error: 'Missing required fields: name, prompt, schedule' })
@@ -268,7 +253,6 @@ export function createCronjobsRouter(options: CronjobsRouterOptions): Router {
             toolsOverride: tools.value,
             attachedSkills: normalizedAttachedSkills,
             thinkingLevel: thinking.value ?? null,
-            codemode: codemodeParsed.value ?? null,
             ownerUserId: req.user!.userId,
           })
         : store.create({
@@ -281,7 +265,6 @@ export function createCronjobsRouter(options: CronjobsRouterOptions): Router {
             toolsOverride: tools.value,
             attachedSkills: normalizedAttachedSkills,
             thinkingLevel: thinking.value ?? null,
-            codemode: codemodeParsed.value ?? null,
             ownerUserId: req.user!.userId,
           })
 
@@ -310,7 +293,7 @@ export function createCronjobsRouter(options: CronjobsRouterOptions): Router {
       const existing = loadForAction(req, res, onlyToggle ? 'toggle' : 'edit')
       if (!existing) return
 
-      const { name, prompt, schedule, actionType, provider, enabled, toolsOverride, skillsOverride, systemPromptOverride, attachedSkills, thinkingLevel, codemode } = req.body as {
+      const { name, prompt, schedule, actionType, provider, enabled, toolsOverride, skillsOverride, systemPromptOverride, attachedSkills, thinkingLevel } = req.body as {
         name?: string
         prompt?: string
         schedule?: string
@@ -322,7 +305,6 @@ export function createCronjobsRouter(options: CronjobsRouterOptions): Router {
         systemPromptOverride?: string | null
         attachedSkills?: string[] | null
         thinkingLevel?: string | null
-        codemode?: string | null
       }
 
       const thinking = parseThinkingLevelBody(thinkingLevel)
@@ -331,11 +313,6 @@ export function createCronjobsRouter(options: CronjobsRouterOptions): Router {
         return
       }
 
-      const codemodeParsed = parseCodemodeBody(codemode)
-      if (!codemodeParsed.ok) {
-        res.status(400).json({ error: codemodeParsed.error })
-        return
-      }
 
       // Validate cron expression if provided
       if (schedule) {
@@ -399,7 +376,6 @@ export function createCronjobsRouter(options: CronjobsRouterOptions): Router {
             systemPromptOverride: systemPromptOverride !== undefined ? systemPromptOverride : undefined,
             attachedSkills: attachedSkillsUpdate,
             thinkingLevel: thinking.value,
-            codemode: codemodeParsed.value,
           })
         : store.update(id, {
             name,
@@ -413,7 +389,6 @@ export function createCronjobsRouter(options: CronjobsRouterOptions): Router {
             systemPromptOverride: systemPromptOverride !== undefined ? systemPromptOverride : undefined,
             attachedSkills: attachedSkillsUpdate,
             thinkingLevel: thinking.value,
-            codemode: codemodeParsed.value,
           })
 
       if (!updated) {

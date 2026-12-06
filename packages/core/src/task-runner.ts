@@ -101,11 +101,6 @@ export interface TaskOverrides {
    * with a warning so the task still runs.
    */
   attachedSkills?: string[] | null
-  /**
-   * Per-cronjob codemode override: `'on'` forces the codemode tool, `'off'`
-   * forces it off, `null`/unset means on.
-   */
-  codemode?: 'on' | 'off' | null
 }
 
 export interface TaskRunnerOptions {
@@ -377,15 +372,12 @@ export class TaskRunner {
 
   /**
    * Whether a newly started task gets the `codemode` tool. Memory consolidation
-   * is a fixed internal job and never gets it. A per-cronjob override (from
-   * `overrides.codemode`) of 'off' disables it; otherwise it is on.
+   * is a fixed internal job and never gets it; otherwise it is on unless the
+   * task's disabled tools list it.
    */
-  resolveCodemodeEnabledForTask(
-    task: Pick<Task, 'triggerType'>,
-    overrides?: Pick<TaskOverrides, 'codemode'>,
-  ): boolean {
+  resolveCodemodeEnabledForTask(task: Pick<Task, 'triggerType'>, disabledTools: readonly string[]): boolean {
     if (task.triggerType === 'consolidation') return false
-    return overrides?.codemode !== 'off'
+    return !disabledTools.includes(CODEMODE_TOOL_NAME)
   }
 
   /**
@@ -475,11 +467,6 @@ export class TaskRunner {
           restrictedToMemory: isConsolidation,
         })
 
-      // Codemode eligibility is decided once at start: memory consolidation never
-      // gets it, a per-cronjob override wins when set, otherwise the global
-      // switch.
-      const codemodeEnabled = this.resolveCodemodeEnabledForTask(task, overrides)
-
       // Inject attached-skills block (before the base prompt) so skill rules are
       // anchored at the top and apply regardless of the rest of the prompt.
       const attachedSkillsBlock = renderAttachedSkillsBlock(overrides?.attachedSkills ?? null)
@@ -493,10 +480,11 @@ export class TaskRunner {
         : scope && this.options.createTools
           ? this.options.createTools({ scope, task })
           : (this.options.tools ?? [])
-      if (overrides?.toolsOverride) {
-        const disabledTools = parseDisabledTools(taskId, overrides.toolsOverride, overrides.toolsOverrideVersion)
-        effectiveTools = effectiveTools.filter(t => !disabledTools.includes(t.name))
-      }
+      const disabledTools = overrides?.toolsOverride
+        ? parseDisabledTools(taskId, overrides.toolsOverride, overrides.toolsOverrideVersion)
+        : []
+      effectiveTools = effectiveTools.filter(t => !disabledTools.includes(t.name))
+      const codemodeEnabled = this.resolveCodemodeEnabledForTask(task, disabledTools)
 
       // The codemode tool is bound to the task agent it is created for (it needs
       // that agent's live tools, transcript and after-tool hook), so it is built

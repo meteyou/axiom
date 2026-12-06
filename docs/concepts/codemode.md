@@ -47,17 +47,9 @@ The model receives the final `return` value — one compact line — instead of 
 - **Background tasks** — task agents (user tasks, agent-created tasks, cronjob runs, heartbeat runs) always have it, unless a cronjob turns it off (below).
 - **Memory consolidation never gets codemode** — it runs with its own [restricted tool set](./memory#restricted-tool-set).
 
-## Per-cronjob override
+## Turning it off for a cronjob
 
-Each `Task`-type cronjob has its own **Scripted tool calls (codemode)** control in the [Create / Edit dialog](../web-ui/cronjobs#codemode):
-
-| Value | Behavior |
-|---|---|
-| `Inherit` (default) | Codemode is on. |
-| `On` | Codemode is on. |
-| `Off` | This cronjob's task agents never get it. |
-
-Use `Off` to exclude one job that misbehaves with scripts, for example on a weaker model. `codemode` is deliberately absent from the per-cronjob [tool toggle list](../web-ui/cronjobs#tool-overrides) — the three-way control is the single place to manage it.
+`codemode` is a regular entry in a `Task`-type cronjob's [tool overrides](../web-ui/cronjobs#tool-overrides). Switch it off there to exclude one job that misbehaves with scripts, for example on a weaker model; its runs then never get the tool.
 
 ## What scripts can do
 
