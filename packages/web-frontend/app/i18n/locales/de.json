@@ -18,7 +18,8 @@
     "tasks": "Aufgaben",
     "cronjobs": "Cronjobs",
     "email": "E-Mail",
-    "account": "Konto"
+    "account": "Konto",
+    "mcp": "MCP-Server"
   },
   "roles": {
     "admin": "Admin",
@@ -1593,5 +1594,51 @@
     "email_delete": "E-Mail löschen",
     "email_send": "E-Mail senden",
     "email_download_attachment": "Anhang herunterladen"
+  },
+  "mcp": {
+    "title": "MCP-Server",
+    "subtitle": "Verbinde Model-Context-Protocol-Server, deren Tools der Agent aus Codemode-Skripten aufruft.",
+    "addServer": "Server hinzufügen",
+    "editServer": "Server bearbeiten",
+    "empty": "Noch keine MCP-Server konfiguriert.",
+    "serverMenu": "Server-Aktionen",
+    "enable": "Aktivieren",
+    "disable": "Deaktivieren",
+    "columns": {
+      "name": "Name",
+      "command": "Befehl",
+      "state": "Status",
+      "tools": "Tools"
+    },
+    "state": {
+      "connected": "Verbunden",
+      "connecting": "Verbindet",
+      "disconnected": "Getrennt",
+      "failed": "Fehlgeschlagen",
+      "disabled": "Deaktiviert"
+    },
+    "form": {
+      "description": "Ein stdio-Server ist ein lokales Programm, das Axiom mit dem angegebenen Befehl startet. Es läuft als Benutzer des Axiom-Dienstes.",
+      "name": "Name",
+      "nameHelp": "Buchstaben, Ziffern, \"_\" und \"-\". Tools heißen mcp__NAME__TOOL.",
+      "command": "Befehl",
+      "args": "Argumente",
+      "argsHelp": "Ein Argument pro Zeile.",
+      "env": "Umgebung",
+      "envKey": "Variable",
+      "envValue": "Wert",
+      "addEnv": "Variable hinzufügen",
+      "removeEnv": "Variable entfernen",
+      "envHelp": "Die Werte werden unverändert an den Server übergeben.",
+      "cwd": "Arbeitsverzeichnis",
+      "cwdHelp": "Optional. Relative Pfade beziehen sich auf den Workspace.",
+      "enabled": "Aktiviert",
+      "enabledHelp": "Deaktivierte Server werden nicht gestartet, ihre Tools sind nicht verfügbar."
+    },
+    "createSuccess": "Server hinzugefügt.",
+    "updateSuccess": "Server aktualisiert.",
+    "deleteSuccess": "Server gelöscht.",
+    "deleteTitle": "MCP-Server löschen",
+    "deleteConfirm": "MCP-Server „{name}“ löschen? Die Verbindung wird geschlossen und seine Tools sind nicht mehr verfügbar."
   }
 }

@@ -18,7 +18,8 @@
     "tasks": "Tasks",
     "cronjobs": "Cronjobs",
     "email": "Email",
-    "account": "Account"
+    "account": "Account",
+    "mcp": "MCP servers"
   },
   "roles": {
     "admin": "Admin",
@@ -1593,5 +1594,51 @@
     "email_delete": "Delete email",
     "email_send": "Send email",
     "email_download_attachment": "Download attachment"
+  },
+  "mcp": {
+    "title": "MCP servers",
+    "subtitle": "Connect Model Context Protocol servers whose tools the agent calls from codemode scripts.",
+    "addServer": "Add server",
+    "editServer": "Edit server",
+    "empty": "No MCP servers configured yet.",
+    "serverMenu": "Server actions",
+    "enable": "Enable",
+    "disable": "Disable",
+    "columns": {
+      "name": "Name",
+      "command": "Command",
+      "state": "State",
+      "tools": "Tools"
+    },
+    "state": {
+      "connected": "Connected",
+      "connecting": "Connecting",
+      "disconnected": "Disconnected",
+      "failed": "Failed",
+      "disabled": "Disabled"
+    },
+    "form": {
+      "description": "A stdio server is a local program that Axiom starts with the given command. It runs as the Axiom service user.",
+      "name": "Name",
+      "nameHelp": "Letters, digits, \"_\" and \"-\". Tools are named mcp__NAME__TOOL.",
+      "command": "Command",
+      "args": "Arguments",
+      "argsHelp": "One argument per line.",
+      "env": "Environment",
+      "envKey": "Variable",
+      "envValue": "Value",
+      "addEnv": "Add variable",
+      "removeEnv": "Remove variable",
+      "envHelp": "Values are passed to the server literally.",
+      "cwd": "Working directory",
+      "cwdHelp": "Optional. Relative paths resolve against the workspace.",
+      "enabled": "Enabled",
+      "enabledHelp": "Disabled servers are not started and their tools are not available."
+    },
+    "createSuccess": "Server added.",
+    "updateSuccess": "Server updated.",
+    "deleteSuccess": "Server deleted.",
+    "deleteTitle": "Delete MCP server",
+    "deleteConfirm": "Delete the MCP server \"{name}\"? Its connection is closed and its tools are no longer available."
   }
 }
