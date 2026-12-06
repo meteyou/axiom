@@ -75,7 +75,7 @@ export type { SkillPromptEntry } from './memory.js'
 export type { ConsolidationResult } from './memory-consolidation.js'
 export { createMemorySnapshot, DEFAULT_MEMORY_SNAPSHOT_RETENTION } from './memory-snapshot.js'
 export type { MemorySnapshotResult } from './memory-snapshot.js'
-export { resolveUserScope, resolveUserPaths, getBootstrapAdminId, isMultiUser, checkUsernameAvailable, createUserFolders, markWorkspaceProvisioned, migrateLegacyUserProfiles } from './user-scope.js'
+export { resolveUserScope, resolveUserPaths, getBootstrapAdminId, isMultiUser, checkUsernameAvailable, createUserFolders, markWorkspaceProvisioned, migrateLegacyUserProfiles, useMcpUserCredentialStores } from './user-scope.js'
 export type { UserScope, UserRole, UserPaths } from './user-scope.js'
 export {
   getGlobalChatDefaults,
@@ -398,16 +398,20 @@ export {
   mcpServerPlaceholders,
   mcpServerUsesOAuth,
   isMcpToolHidden,
+  isMcpCredentialMode,
+  mcpCredentialMode,
+  MCP_CREDENTIAL_MODES,
   saveMcpServer,
   setMcpServerEnabled,
 } from './mcp-config.js'
-export type { McpHttpServerEntry, McpHttpServerInput, McpOAuthClientConfig, McpServerEntry, McpServerInput, McpStdioServerEntry, McpStdioServerInput } from './mcp-config.js'
+export type { McpCredentialMode, McpHttpServerEntry, McpHttpServerInput, McpOAuthClientConfig, McpServerEntry, McpServerInput, McpStdioServerEntry, McpStdioServerInput } from './mcp-config.js'
 export {
   MCP_GLOBAL_OWNER,
   MCP_NEEDS_SIGN_IN_TEXT,
   McpConnectionManager,
   McpServerUnavailableError,
   getMcpConnectionManager,
+  mcpCallerFor,
   setMcpConnectionManager,
 } from './mcp-connection-manager.js'
 export type {
@@ -429,7 +433,12 @@ export {
   setMcpOAuthClientSecret,
   resolveMcpCredential,
   setMcpPlaceholderValues,
+  setMcpOwnerStoreLookup,
+  mcpCredentialStoreForOwner,
+  mcpUserCredentialStoreOptions,
+  MCP_SETTINGS_TAB_HINT,
 } from './mcp-credential-store.js'
+export type { McpCredentialStoreOptions } from './mcp-credential-store.js'
 export type { McpPlaceholderStatus, McpResolvedCredential } from './mcp-credential-store.js'
 export {
   MCP_OAUTH_CLIENT_NAME,

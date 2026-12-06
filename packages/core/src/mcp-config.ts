@@ -5,6 +5,17 @@ import { getConfigDir } from './config.js'
 
 export const MCP_CONFIG_FILE = 'mcp-servers.json'
 
+export const MCP_CREDENTIAL_MODES = ['shared', 'per_user'] as const
+export type McpCredentialMode = typeof MCP_CREDENTIAL_MODES[number]
+
+export function isMcpCredentialMode(value: unknown): value is McpCredentialMode {
+  return typeof value === 'string' && (MCP_CREDENTIAL_MODES as readonly string[]).includes(value)
+}
+
+export function mcpCredentialMode(server: { credentialMode?: McpCredentialMode }): McpCredentialMode {
+  return server.credentialMode ?? 'shared'
+}
+
 export interface McpStdioServerEntry {
   name: string
   kind: 'stdio'
@@ -17,6 +28,8 @@ export interface McpStdioServerEntry {
   timeoutMs?: number
   description?: string
   hiddenTools?: string[]
+  /** Absent means `shared`. */
+  credentialMode?: McpCredentialMode
 }
 
 /** Pre-registered OAuth client of an HTTP server; its secret lives in the credential store. */
@@ -36,6 +49,8 @@ export interface McpHttpServerEntry {
   timeoutMs?: number
   description?: string
   hiddenTools?: string[]
+  /** Absent means `shared`. */
+  credentialMode?: McpCredentialMode
 }
 
 export type McpServerEntry = McpStdioServerEntry | McpHttpServerEntry
@@ -155,6 +170,11 @@ export function parseMcpServers(raw: unknown, logger: Pick<typeof console, 'warn
       logger.warn(`[mcp] Skipping server "${name}": ${hiddenError}`)
       continue
     }
+    const credentialMode = (value as { credentialMode?: unknown }).credentialMode
+    if (credentialMode !== undefined && !isMcpCredentialMode(credentialMode)) {
+      logger.warn(`[mcp] Skipping server "${name}": unknown credentialMode "${String(credentialMode)}"`)
+      continue
+    }
     const hiddenTools = (value as { hiddenTools?: string[] }).hiddenTools
     namespaces.add(namespace)
     const common = {
@@ -162,6 +182,7 @@ export function parseMcpServers(raw: unknown, logger: Pick<typeof console, 'warn
       ...(config.timeout ? { timeoutMs: Math.round(config.timeout * 1000) } : {}),
       ...(config.description ? { description: config.description } : {}),
       ...(hiddenTools?.length ? { hiddenTools: [...hiddenTools] } : {}),
+      ...(credentialMode && credentialMode !== 'shared' ? { credentialMode } : {}),
     }
     if (result.kind === 'http') {
       const oauth = oauthClientConfig(result.config.oauth)
@@ -193,6 +214,8 @@ export interface McpStdioServerInput {
   timeoutMs?: number | null
   /** `undefined` keeps the stored list. */
   hiddenTools?: string[]
+  /** `undefined` keeps the stored mode. */
+  credentialMode?: McpCredentialMode
 }
 
 export interface McpHttpServerInput {
@@ -205,6 +228,7 @@ export interface McpHttpServerInput {
   description?: string
   timeoutMs?: number | null
   hiddenTools?: string[]
+  credentialMode?: McpCredentialMode
 }
 
 export type McpServerInput = McpStdioServerInput | McpHttpServerInput
@@ -300,6 +324,13 @@ export function saveMcpServer(
     delete preserved.hiddenTools
     const hidden = [...new Set(input.hiddenTools.map(entry => entry.trim()).filter(Boolean))]
     if (hidden.length) preserved.hiddenTools = hidden
+  }
+  if (input.credentialMode !== undefined) {
+    delete preserved.credentialMode
+    if (input.credentialMode !== 'shared') preserved.credentialMode = input.credentialMode
+  }
+  if (preserved.credentialMode !== undefined && !isMcpCredentialMode(preserved.credentialMode)) {
+    throw new McpServerConfigError(`Unknown credentialMode "${String(preserved.credentialMode)}"`, 'invalid')
   }
   if (isHttpInput(input) && input.oauth !== undefined) {
     delete preserved.oauth
