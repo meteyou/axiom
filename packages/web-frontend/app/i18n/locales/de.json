@@ -1606,7 +1606,7 @@
     "disable": "Deaktivieren",
     "columns": {
       "name": "Name",
-      "command": "Befehl",
+      "command": "Befehl / URL",
       "state": "Status",
       "tools": "Tools"
     },
@@ -1615,10 +1615,11 @@
       "connecting": "Verbindet",
       "disconnected": "Getrennt",
       "failed": "Fehlgeschlagen",
-      "disabled": "Deaktiviert"
+      "disabled": "Deaktiviert",
+      "needs_credential": "Zugangsdaten fehlen"
     },
     "form": {
-      "description": "Ein stdio-Server ist ein lokales Programm, das Axiom mit dem angegebenen Befehl startet. Es läuft als Benutzer des Axiom-Dienstes.",
+      "description": "Ein stdio-Server ist ein lokales Programm, das Axiom mit dem angegebenen Befehl startet und als Benutzer des Axiom-Dienstes ausführt. Ein HTTP-Server ist ein entfernter Dienst, der per URL erreicht wird.",
       "name": "Name",
       "nameHelp": "Buchstaben, Ziffern, \"_\" und \"-\". Tools heißen mcp__NAME__TOOL.",
       "command": "Befehl",
@@ -1633,7 +1634,24 @@
       "cwd": "Arbeitsverzeichnis",
       "cwdHelp": "Optional. Relative Pfade beziehen sich auf den Workspace.",
       "enabled": "Aktiviert",
-      "enabledHelp": "Deaktivierte Server werden nicht gestartet, ihre Tools sind nicht verfügbar."
+      "enabledHelp": "Deaktivierte Server werden nicht gestartet, ihre Tools sind nicht verfügbar.",
+      "transport": "Transport",
+      "transports": {
+        "stdio": "Lokal (stdio)",
+        "http": "Remote (HTTP)"
+      },
+      "url": "URL",
+      "urlHelp": "Der Streamable-HTTP-Endpunkt des Servers. Der veraltete SSE-Transport wird nicht unterstützt.",
+      "headers": "Header",
+      "headerKey": "Header",
+      "headerValue": "Wert",
+      "addHeader": "Header hinzufügen",
+      "removeHeader": "Header entfernen",
+      "placeholderHelp": "Schreibe ${'{'}NAME{'}'} für ein Geheimnis; sein Wert wird unten gesetzt und verschlüsselt gespeichert, nicht in der Konfiguration.",
+      "credentials": "Zugangsdaten",
+      "credentialsHelp": "Ein Wert pro Platzhalter. Werte werden verschlüsselt gespeichert und nie wieder angezeigt; lass ein Feld leer, um den aktuellen Wert zu behalten.",
+      "credentialNotSet": "Nicht gesetzt",
+      "clearCredential": "Wert löschen"
     },
     "createSuccess": "Server hinzugefügt.",
     "updateSuccess": "Server aktualisiert.",

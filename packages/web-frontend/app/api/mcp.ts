@@ -1,11 +1,21 @@
-export type McpServerState = 'connected' | 'connecting' | 'disconnected' | 'failed'
+export type McpServerState = 'connected' | 'connecting' | 'disconnected' | 'failed' | 'needs_credential'
+
+export interface McpPlaceholderStatus {
+  name: string
+  configured: boolean
+  maskedValue: string
+}
 
 export interface McpServer {
   name: string
-  command: string
+  kind: 'stdio' | 'http'
+  command: string | null
   args: string[]
   env: Record<string, string>
   cwd: string | null
+  url: string | null
+  headers: Record<string, string>
+  placeholders: McpPlaceholderStatus[]
   enabled: boolean
   description: string | null
   state: McpServerState
@@ -14,14 +24,16 @@ export interface McpServer {
   toolCount: number
 }
 
-export interface McpServerPayload {
+export type McpServerPayload = {
   name: string
-  command: string
-  args: string[]
-  env: Record<string, string>
-  cwd?: string
   enabled: boolean
-}
+} & (
+  | { kind: 'stdio'; command: string; args: string[]; env: Record<string, string>; cwd?: string }
+  | { kind: 'http'; url: string; headers: Record<string, string> }
+)
+
+/** Placeholder name to new value; null clears the stored value. */
+export type McpCredentialValues = Record<string, string | null>
 
 export function useMcpApi() {
   const { apiFetch } = useApi()
@@ -36,5 +48,8 @@ export function useMcpApi() {
   const deleteServer = (name: string) =>
     apiFetch<{ success: boolean }>(`/api/mcp/servers/${encodeURIComponent(name)}`, { method: 'DELETE' })
 
-  return { listServers, createServer, updateServer, setEnabled, deleteServer }
+  const setCredentials = (name: string, values: McpCredentialValues) =>
+    apiFetch<{ server: McpServer }>(`/api/mcp/servers/${encodeURIComponent(name)}/credentials`, { method: 'PUT', body: JSON.stringify({ values }) })
+
+  return { listServers, createServer, updateServer, setEnabled, deleteServer, setCredentials }
 }
