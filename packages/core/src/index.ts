@@ -643,7 +643,7 @@ export type {
 } from './email-approval.js'
 export type { EmailApprovalNotifier } from './email-approval-notifier.js'
 export { ScheduledTaskStore, initScheduledTasksTable, migrateScheduledTaskOwners } from './scheduled-task-store.js'
-export type { ScheduledTask, ScheduledTaskActionType, ScheduledTaskCodemode, CreateScheduledTaskInput, UpdateScheduledTaskInput, ScheduledTaskListFilters } from './scheduled-task-store.js'
+export type { ScheduledTask, ScheduledTaskActionType, CreateScheduledTaskInput, UpdateScheduledTaskInput, ScheduledTaskListFilters } from './scheduled-task-store.js'
 export { TaskScheduler } from './task-scheduler.js'
 export type { TaskSchedulerOptions } from './task-scheduler.js'
 export { createScheduleReadTool, createScheduleWriteTool } from './schedule-tools.js'

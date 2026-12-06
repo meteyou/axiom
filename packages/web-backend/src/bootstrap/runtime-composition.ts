@@ -1,4 +1,5 @@
 import {
+  CODEMODE_TOOL_NAME,
   AgentCore,
   type UserToolsContext,
   AgentHeartbeatService,
@@ -985,7 +986,7 @@ export async function createRuntimeComposition(options: RuntimeCompositionOption
       paths: resolveUserPaths('admin', true),
       settings: { chatModel: null, thinkingLevel: 'off', language: 'en', timezone: 'UTC' },
     }
-    return createScopedTools(scope ?? fallbackScope, taskScopedToolsDeps).map(tool => tool.name)
+    return [...createScopedTools(scope ?? fallbackScope, taskScopedToolsDeps).map(tool => tool.name), CODEMODE_TOOL_NAME]
   }
 
   // Wrap the schedule boundary so deleting a cronjob also evicts its

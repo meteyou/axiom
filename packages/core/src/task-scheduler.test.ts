@@ -158,23 +158,6 @@ describe('TaskScheduler', () => {
       expect(updated.lastRunStatus).toBe('running')
     })
 
-    it.each(['on', 'off', null] as const)('passes the codemode override %s to the task runner', async (codemode) => {
-      const scheduledTask = scheduledTaskStore.create({
-        name: 'Codemode Job',
-        prompt: 'Do something',
-        schedule: '0 9 * * *',
-        codemode,
-      })
-
-      await scheduler.triggerNow(scheduledTask.id)
-
-      expect(mockTaskRunner.startTask).toHaveBeenCalledWith(
-        expect.objectContaining({ name: 'Codemode Job' }),
-        expect.anything(),
-        expect.objectContaining({ codemode }),
-      )
-    })
-
     it('passes the tools override together with its format version to the task runner', async () => {
       const scheduledTask = scheduledTaskStore.create({
         name: 'Override Job',
