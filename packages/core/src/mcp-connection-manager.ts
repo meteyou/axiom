@@ -53,6 +53,7 @@ interface Slot {
   stderr: string
   pending?: Promise<McpConnection>
   connection?: McpConnection
+  closed?: boolean
 }
 
 export class McpServerUnavailableError extends Error {
@@ -149,6 +150,28 @@ export class McpConnectionManager {
     }
   }
 
+  /**
+   * Re-read the server list and reconcile: connections of removed, disabled or
+   * changed servers are closed, enabled servers are warmed up again.
+   */
+  async reload(): Promise<void> {
+    if (this.closed) return
+    const load = this.options.loadServers ?? (() => loadMcpServers({ logger: this.options.logger }))
+    const next = load()
+    this.servers = next
+    const byName = new Map(next.map(server => [server.name, server]))
+    const stale: Slot[] = []
+    for (const [key, slot] of this.slots) {
+      const current = byName.get(slot.server.name)
+      if (current?.enabled && JSON.stringify(current) === JSON.stringify(slot.server)) continue
+      this.slots.delete(key)
+      stale.push(slot)
+    }
+    await Promise.allSettled(stale.map(slot => this.closeSlot(slot)))
+    this.warmUp()
+    for (const listener of this.toolsListeners) listener()
+  }
+
   /** Called after any server's tool list changed. */
   onToolsChanged(listener: () => void): () => void {
     this.toolsListeners.add(listener)
@@ -159,12 +182,15 @@ export class McpConnectionManager {
     this.closed = true
     const slots = [...this.slots.values()]
     this.slots.clear()
-    await Promise.allSettled(slots.map(async slot => {
-      const connection = slot.connection ?? await slot.pending?.catch(() => undefined)
-      slot.connection = undefined
-      slot.state = 'disconnected'
-      await connection?.client.close()
-    }))
+    await Promise.allSettled(slots.map(slot => this.closeSlot(slot)))
+  }
+
+  private async closeSlot(slot: Slot): Promise<void> {
+    slot.closed = true
+    const connection = slot.connection ?? await slot.pending?.catch(() => undefined)
+    slot.connection = undefined
+    slot.state = 'disconnected'
+    await connection?.client.close()
   }
 
   private async open(slot: Slot): Promise<McpConnection> {
@@ -196,6 +222,7 @@ export class McpConnectionManager {
       await client.connect(transport)
       const tools = await client.listTools()
       if (this.closed) throw new Error('Axiom is shutting down')
+      if (slot.closed) throw new Error('the server configuration changed')
       const connection: McpConnection = { server, owner, client, tools, requestTimeoutMs, ...(client.instructions ? { instructions: client.instructions } : {}) }
       client.onClose(() => {
         if (slot.connection !== connection) return
