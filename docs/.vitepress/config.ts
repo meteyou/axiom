@@ -58,6 +58,7 @@ const guideSidebar: DefaultTheme.SidebarItem[] = [
       { text: 'Email', link: '/settings/email' },
       { text: 'Health Monitor', link: '/settings/health-monitor' },
       { text: 'Image Generation', link: '/settings/image-generation' },
+      { text: 'MCP', link: '/settings/mcp' },
       { text: 'Memory', link: '/settings/memory' },
       { text: 'Secrets', link: '/settings/secrets' },
       { text: 'Speech-to-Text', link: '/settings/speech-to-text' },
