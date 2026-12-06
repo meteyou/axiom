@@ -1688,12 +1688,15 @@
       "credentialMode": "Zugangsdaten-Modus",
       "credentialModes": {
         "shared": "Ein Zugang für alle",
-        "per_user": "Jeder Benutzer setzt seinen eigenen"
+        "per_user": "Jeder Benutzer setzt seinen eigenen",
+        "per_user_or_shared": "Eigener Zugang, sonst der gemeinsame"
       },
       "credentialModeHelp": {
-        "shared": "Alle Benutzer arbeiten mit den unten gesetzten Werten. Benutzer mit Shell-Zugriff können geteilte Zugangsdaten unter Umständen auslesen; wähle für sensible Dienste „Jeder Benutzer setzt seinen eigenen“.",
-        "per_user": "Jeder Benutzer trägt seine eigenen Werte unter Einstellungen → MCP ein. Ohne eigene Zugangsdaten ist der Server für den Benutzer nicht verfügbar."
-      }
+        "shared": "Alle Benutzer arbeiten mit den unten gesetzten Werten.",
+        "per_user": "Jeder Benutzer trägt seine eigenen Werte unter Einstellungen → MCP ein. Ohne eigene Zugangsdaten ist der Server für den Benutzer nicht verfügbar.",
+        "per_user_or_shared": "Benutzer können unter Einstellungen → MCP eigene Werte eintragen; alle anderen arbeiten mit den unten gesetzten Standardwerten."
+      },
+      "sharedShellHint": "Hinweis zu „Ein Zugang für alle“: Benutzer mit Shell-Zugriff können gemeinsame Zugangsdaten unter Umständen auslesen. Wähle für sensible Dienste einen persönlichen Modus."
     },
     "createSuccess": "Server hinzugefügt.",
     "updateSuccess": "Server aktualisiert.",
@@ -1740,13 +1743,15 @@
       "cleared": "Zugangsdaten entfernt.",
       "mode": {
         "shared": "Geteilte Zugangsdaten, verwaltet vom Administrator",
-        "per_user": "Deine eigenen Zugangsdaten"
+        "per_user": "Deine eigenen Zugangsdaten",
+        "per_user_or_shared": "Deine eigenen Zugangsdaten, sonst die gemeinsamen"
       },
       "source": {
         "own": "nutzt deine Zugangsdaten",
         "shared": "nutzt die geteilten Zugangsdaten",
         "none": "keine Zugangsdaten gesetzt"
       }
-    }
+    },
+    "ownCredentialCount": "Kein Benutzer hat eigene Zugangsdaten gesetzt | {count} Benutzer hat eigene Zugangsdaten gesetzt | {count} Benutzer haben eigene Zugangsdaten gesetzt"
   }
 }

@@ -168,10 +168,11 @@
               {{ $t(`mcp.form.credentialModes.${option}`) }}
             </Button>
           </div>
+          <p class="text-xs text-warning">{{ $t('mcp.form.sharedShellHint') }}</p>
           <p class="text-xs text-muted-foreground">{{ $t(`mcp.form.credentialModeHelp.${form.credentialMode}`) }}</p>
         </div>
 
-        <div v-if="placeholders.length > 0 && form.credentialMode === 'shared'" class="flex flex-col gap-3 rounded-lg border border-border p-3">
+        <div v-if="placeholders.length > 0 && form.credentialMode !== 'per_user'" class="flex flex-col gap-3 rounded-lg border border-border p-3">
           <div>
             <Label>{{ $t('mcp.form.credentials') }}</Label>
             <p class="text-xs text-muted-foreground">{{ $t('mcp.form.credentialsHelp') }}</p>
@@ -460,7 +461,7 @@ function buildPayload(): McpServerPayload {
 
 function buildCredentials(): McpCredentialValues {
   const credentials: McpCredentialValues = {}
-  if (form.credentialMode !== 'shared') return credentials
+  if (form.credentialMode === 'per_user') return credentials
   for (const name of placeholders.value) {
     const value = credentialInputs[name]
     if (value) credentials[name] = value

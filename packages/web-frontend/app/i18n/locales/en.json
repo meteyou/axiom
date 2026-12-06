@@ -1688,12 +1688,15 @@
       "credentialMode": "Credential mode",
       "credentialModes": {
         "shared": "One credential for everyone",
-        "per_user": "Each user sets their own"
+        "per_user": "Each user sets their own",
+        "per_user_or_shared": "Own credential, otherwise the shared one"
       },
       "credentialModeHelp": {
-        "shared": "Every user works with the values set below. Users with shell access may be able to read a shared credential; choose \"Each user sets their own\" for sensitive services.",
-        "per_user": "Each user enters their own values under Settings → MCP. Users without their own credential cannot use this server."
-      }
+        "shared": "Every user works with the values set below.",
+        "per_user": "Each user enters their own values under Settings → MCP. Users without their own credential cannot use this server.",
+        "per_user_or_shared": "Users may enter their own values under Settings → MCP; everyone else works with the default values set below."
+      },
+      "sharedShellHint": "Note on \"One credential for everyone\": users with shell access may be able to read a shared credential. Choose a personal mode for sensitive services."
     },
     "createSuccess": "Server added.",
     "updateSuccess": "Server updated.",
@@ -1740,13 +1743,15 @@
       "cleared": "Credential removed.",
       "mode": {
         "shared": "Shared credential, managed by the administrator",
-        "per_user": "Your own credential"
+        "per_user": "Your own credential",
+        "per_user_or_shared": "Your own credential, otherwise the shared one"
       },
       "source": {
         "own": "using your credential",
         "shared": "using the shared credential",
         "none": "no credential set"
       }
-    }
+    },
+    "ownCredentialCount": "No user has set their own credential | {count} user has set their own credential | {count} users have set their own credential"
   }
 }
