@@ -51,6 +51,12 @@ function parseSuccessBody(status: number, text: string): Record<string, unknown>
   return body as Record<string, unknown>
 }
 
+export const NO_IMAGE_RETURNED = 'The model returned no image. It may have refused the prompt, or answered with a remote image URL, which is not supported.'
+
+export function imageTimeoutMessage(timeoutMs: number | undefined): string {
+  return `Image generation timed out after ${Math.round((timeoutMs ?? 0) / 1000)} s`
+}
+
 export function splitImagesInput(context: ImagesContext): { prompt: string; images: ImageContent[] } {
   return {
     prompt: context.input
@@ -128,7 +134,7 @@ export async function generateImagesSafely(
   } catch (error) {
     output.stopReason = options?.signal?.aborted ? 'aborted' : 'error'
     output.errorMessage = (error as Error).name === 'TimeoutError'
-      ? `Image generation timed out after ${Math.round((options?.timeoutMs ?? 0) / 1000)} s`
+      ? imageTimeoutMessage(options?.timeoutMs)
       : (error as Error).message
   }
   return output

@@ -3,7 +3,6 @@ import { extractCodexAccountId } from './codex-auth.js'
 import { compareOpenAIImageModelIds, findOpenAIImageModelInfo, openAIImageModelName } from './image-catalog.js'
 import type { AvailableImageModel, ImageModality, ImageModelPricing } from './image-catalog.js'
 import { OPENAI_CODEX_IMAGES_API, OPENAI_IMAGES_API } from './openai-images-api.js'
-import { OPENROUTER_IMAGES_API } from './openrouter-images-api.js'
 import type { OpenAIImagesResponse } from './openai-images-api.js'
 
 /**
@@ -402,7 +401,7 @@ const codexImageBackend: ImageBackend = {
 }
 
 const IMAGE_BACKENDS: Partial<Record<ImageApi, ImageBackend>> = {
-  [OPENROUTER_IMAGES_API]: openRouterImageBackend,
+  'openrouter-images': openRouterImageBackend,
   [OPENAI_IMAGES_API]: openAIImageBackend,
   [OPENAI_CODEX_IMAGES_API]: codexImageBackend,
 }
