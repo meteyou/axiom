@@ -1,4 +1,4 @@
-import { MCP_SERVER_DESCRIPTION_MAX_CHARS, type McpServerInput } from '@axiom/core'
+import { MCP_CREDENTIAL_MODES, MCP_SERVER_DESCRIPTION_MAX_CHARS, isMcpCredentialMode, type McpServerInput } from '@axiom/core'
 
 export type ParseResult<T> = { ok: true; value: T } | { ok: false; error: string }
 
@@ -53,7 +53,11 @@ export function parseMcpServerBody(body: unknown): ParseResult<McpServerBody> {
     }
     hiddenTools = (b.hiddenTools as string[]).map(entry => entry.trim()).filter(Boolean)
   }
+  if (b.credentialMode !== undefined && b.credentialMode !== null && !isMcpCredentialMode(b.credentialMode)) {
+    return { ok: false, error: `credentialMode must be one of ${MCP_CREDENTIAL_MODES.map(mode => `"${mode}"`).join(', ')}` }
+  }
   const extra = {
+    ...(isMcpCredentialMode(b.credentialMode) ? { credentialMode: b.credentialMode } : {}),
     ...(description !== undefined ? { description } : {}),
     ...(timeoutMs !== undefined ? { timeoutMs } : {}),
     ...(hiddenTools !== undefined ? { hiddenTools } : {}),
