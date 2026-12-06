@@ -14,7 +14,7 @@ Read these when you want to understand *why* the agent behaves the way it does, 
 | [Codemode](./codemode) | The standard scripted-tool-call tool: batching, chaining, filtering; who gets it, the cronjob override, limits and the spill folder. |
 | [Multi-User](./multi-user) | Isolation level and its limits, private vs. shared data, admin role, recommended setup. |
 | [Image Generation](./image-generation) | Image models per provider, the default image model, the `image_generate` tool, output files, real cost tracking. |
-| [MCP Servers](./mcp) | Connecting Model Context Protocol servers: stdio servers, tool names, connections, the config file. |
+| [MCP Servers](./mcp) | Connecting Model Context Protocol servers: stdio and HTTP servers, credential modes, OAuth sign-in, tool names, connections, security, the config file. |
 | [Memory System](./memory) | The file-based memory tiers (`SOUL.md`, `MEMORY.md`, daily, users, wiki, sources) plus the SQLite fact store. |
 | [Skills](./skills) | How skills are discovered, indexed, loaded on demand, and built-in vs. user-installed. |
 | [System Prompt](./system-prompt) | The full layered system prompt — every block the model sees before your message. |
