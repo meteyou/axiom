@@ -183,3 +183,42 @@ describe('per-user connections', () => {
     expect(manager.getConnectionInfo('s', '3').owner).toBe('global')
   })
 })
+
+describe('idle connections', () => {
+  it('closes a per-user connection after the idle period and reconnects on the next call; global stays open', async () => {
+    const opened: string[] = []
+    const closed: string[] = []
+    const idle = new McpConnectionManager({
+      loadServers: () => [server('p', 'per_user'), server('s', 'shared')],
+      resolveCredential: (entry, caller) => resolveMcpCredential(entry, caller, { dir: globalDir }),
+      createTransport: (resolved, connOwner) => {
+        const transport = fakeTransport(resolved.kind === 'stdio' ? (resolved.env.TOKEN ?? 'none') : 'none')
+        const label = `${resolved.name}:${connOwner}`
+        opened.push(label)
+        const close = transport.close.bind(transport)
+        transport.close = async () => { closed.push(label); await close() }
+        return transport
+      },
+      resolveWorkspace: () => root,
+      connectTimeoutMs: 1000,
+      idleTimeoutMs: 50,
+    })
+    setMcpPlaceholderValues('p', { TOKEN: 'alice-token' }, { dir: userDirs['2']! })
+    setMcpPlaceholderValues('s', { TOKEN: 'global-token' }, { dir: globalDir })
+    try {
+      const tool = createCodemodeTool({ owner, scriptTools: createMcpScriptToolSource(idle, () => '2') })
+      const code = 'const a = await tools.mcp__p__whoami({}); const b = await tools.mcp__s__whoami({}); return a.content[0].text + b.content[0].text'
+      expect(textOf(await tool.execute('a', { code }) as AgentToolResult<unknown>)).toContain('token=alice-token')
+      expect(idle.getConnectionInfo('p', '2').state).toBe('connected')
+      await new Promise(resolve => setTimeout(resolve, 150))
+      expect([...new Set(closed)]).toEqual(['p:2'])
+      expect(idle.getConnectionInfo('p', '2').state).toBe('disconnected')
+      expect(idle.getConnectionInfo('s', '2').state).toBe('connected')
+      expect(textOf(await tool.execute('b', { code }) as AgentToolResult<unknown>)).toContain('token=alice-token')
+      expect(opened.filter(label => label === 'p:2')).toHaveLength(2)
+      expect(opened.filter(label => label === 's:global')).toHaveLength(1)
+    } finally {
+      await idle.close()
+    }
+  })
+})
