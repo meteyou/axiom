@@ -1617,7 +1617,8 @@
       "disconnected": "Disconnected",
       "failed": "Failed",
       "disabled": "Disabled",
-      "needs_credential": "Needs credential"
+      "needs_credential": "Needs credential",
+      "needs_sign_in": "Needs sign-in"
     },
     "form": {
       "description": "A stdio server is a local program that Axiom starts with the given command and runs as the Axiom service user. An HTTP server is a remote service reached by URL.",
@@ -1655,12 +1656,33 @@
       "credentials": "Credentials",
       "credentialsHelp": "One value per placeholder. Values are stored encrypted and never shown again; leave a field empty to keep the current value.",
       "credentialNotSet": "Not set",
-      "clearCredential": "Clear value"
+      "clearCredential": "Clear value",
+      "oauth": "OAuth client",
+      "oauthHelp": "Servers without an Authorization header sign in with OAuth. Axiom registers itself as \"Axiom\" automatically; enter a client only for services that do not allow that.",
+      "oauthClientId": "Client ID (optional)",
+      "oauthClientSecret": "Client secret",
+      "oauthClientSecretOptional": "Optional",
+      "oauthScope": "Scope (optional)",
+      "oauthScopePlaceholder": "Scopes separated by spaces"
     },
     "createSuccess": "Server added.",
     "updateSuccess": "Server updated.",
     "deleteSuccess": "Server deleted.",
     "deleteTitle": "Delete MCP server",
-    "deleteConfirm": "Delete the MCP server \"{name}\"? Its connection is closed and its tools are no longer available."
+    "deleteConfirm": "Delete the MCP server \"{name}\"? Its connection is closed and its tools are no longer available.",
+    "signIn": {
+      "action": "Sign in",
+      "again": "Sign in again",
+      "signOut": "Sign out",
+      "title": "Sign in to {name}",
+      "description": "Sign in on behalf of the instance. Every user without an own sign-in uses this connection.",
+      "open": "Open the sign-in page",
+      "waiting": "Waiting for the sign-in to complete in the other tab…",
+      "pasteLabel": "Redirected URL",
+      "pasteHelp": "After signing in, the browser opens an address that does not load. Copy that full URL from the address bar and paste it here.",
+      "complete": "Complete sign-in",
+      "success": "Signed in.",
+      "signedOut": "Signed out."
+    }
   }
 }

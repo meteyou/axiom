@@ -64,7 +64,16 @@
                 </TableCell>
                 <TableCell>
                   <Badge :variant="stateVariant(server)">{{ stateLabel(server) }}</Badge>
-                  <p v-if="server.error" class="mt-1 max-w-xs break-words text-xs text-destructive">{{ server.error }}</p>
+                  <Button
+                    v-if="server.enabled && server.state === 'needs_sign_in'"
+                    size="sm"
+                    variant="outline"
+                    class="mt-1 ml-2"
+                    @click.stop="signInTarget = server"
+                  >
+                    {{ $t('mcp.signIn.action') }}
+                  </Button>
+                  <p v-if="server.error && server.state !== 'needs_sign_in'" class="mt-1 max-w-xs break-words text-xs text-destructive">{{ server.error }}</p>
                 </TableCell>
                 <TableCell class="text-sm text-muted-foreground">
                   {{ server.state === 'connected' ? server.toolCount : '—' }}
@@ -84,6 +93,14 @@
                       <DropdownMenuItem @click="toggleEnabled(server)">
                         <AppIcon :name="server.enabled ? 'powerOff' : 'power'" class="h-4 w-4" />
                         {{ server.enabled ? $t('mcp.disable') : $t('mcp.enable') }}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem v-if="server.oauth && server.enabled" @click="signInTarget = server">
+                        <AppIcon name="key" class="h-4 w-4" />
+                        {{ server.oauth.signedIn ? $t('mcp.signIn.again') : $t('mcp.signIn.action') }}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem v-if="server.oauth?.signedIn" @click="handleSignOut(server)">
+                        <AppIcon name="lock" class="h-4 w-4" />
+                        {{ $t('mcp.signIn.signOut') }}
                       </DropdownMenuItem>
                       <DropdownMenuSeparator />
                       <DropdownMenuItem destructive @click="deleteTarget = server">
@@ -109,6 +126,8 @@
       @submit="handleSubmit"
     />
 
+    <McpSignInDialog :server="signInTarget" @close="signInTarget = null" @signed-in="handleSignedIn" />
+
     <ConfirmDialog
       :open="!!deleteTarget"
       :title="$t('mcp.deleteTitle')"
@@ -126,14 +145,16 @@
 import type { McpCredentialValues, McpServer, McpServerPayload } from '~/api/mcp'
 import { useMcpServers } from '../composables/useMcpServers'
 import McpServerFormDialog from './McpServerFormDialog.vue'
+import McpSignInDialog from './McpSignInDialog.vue'
 
 const { t } = useI18n()
-const { servers, loading, error, fetchServers, createServer, updateServer, setEnabled, deleteServer } = useMcpServers()
+const { servers, loading, error, fetchServers, createServer, updateServer, setEnabled, deleteServer, signOut } = useMcpServers()
 
 const showDialog = ref(false)
 const formMode = ref<'create' | 'edit'>('create')
 const editingServer = ref<McpServer | null>(null)
 const deleteTarget = ref<McpServer | null>(null)
+const signInTarget = ref<McpServer | null>(null)
 const actionPending = ref(false)
 const successMessage = ref<string | null>(null)
 const localError = ref<string | null>(null)
@@ -158,7 +179,7 @@ function stateVariant(server: McpServer): 'success' | 'warning' | 'destructive' 
   if (server.state === 'connected') return 'success'
   if (server.state === 'connecting') return 'warning'
   if (server.state === 'failed') return 'destructive'
-  if (server.state === 'needs_credential') return 'warning'
+  if (server.state === 'needs_credential' || server.state === 'needs_sign_in') return 'warning'
   return 'muted'
 }
 
@@ -215,6 +236,19 @@ async function toggleEnabled(server: McpServer) {
   if (!await setEnabled(server.name, !server.enabled)) {
     localError.value = error.value || t('common.saveFailed')
   }
+}
+
+async function handleSignedIn() {
+  signInTarget.value = null
+  clearMessages()
+  await fetchServers({ silent: true })
+  showSuccess(t('mcp.signIn.success'))
+}
+
+async function handleSignOut(server: McpServer) {
+  clearMessages()
+  if (await signOut(server.name)) showSuccess(t('mcp.signIn.signedOut'))
+  else localError.value = error.value || t('common.saveFailed')
 }
 
 async function handleDelete() {

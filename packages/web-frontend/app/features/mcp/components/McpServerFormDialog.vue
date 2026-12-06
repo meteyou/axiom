@@ -68,6 +68,44 @@
             </div>
             <p class="text-xs text-muted-foreground">{{ $t('mcp.form.placeholderHelp') }}</p>
           </div>
+
+          <div v-if="usesOAuth" class="flex flex-col gap-3 rounded-lg border border-border p-3">
+            <div>
+              <Label>{{ $t('mcp.form.oauth') }}</Label>
+              <p class="text-xs text-muted-foreground">{{ $t('mcp.form.oauthHelp') }}</p>
+            </div>
+            <div class="flex flex-col gap-1.5">
+              <Label for="mcp-oauth-client-id">{{ $t('mcp.form.oauthClientId') }}</Label>
+              <Input id="mcp-oauth-client-id" v-model="form.oauthClientId" class="font-mono" autocomplete="off" />
+            </div>
+            <div v-if="form.oauthClientId.trim()" class="flex flex-col gap-1.5">
+              <Label for="mcp-oauth-client-secret">{{ $t('mcp.form.oauthClientSecret') }}</Label>
+              <div class="flex items-center gap-2">
+                <Input
+                  id="mcp-oauth-client-secret"
+                  v-model="form.oauthClientSecret"
+                  type="password"
+                  autocomplete="new-password"
+                  class="font-mono"
+                  :placeholder="hasStoredSecret ? '••••••••' : $t('mcp.form.oauthClientSecretOptional')"
+                />
+                <Button
+                  v-if="hasStoredSecret"
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  :aria-label="$t('mcp.form.clearCredential')"
+                  @click="clearSecret"
+                >
+                  <AppIcon name="trash" class="h-4 w-4" />
+                </Button>
+              </div>
+            </div>
+            <div class="flex flex-col gap-1.5">
+              <Label for="mcp-oauth-scope">{{ $t('mcp.form.oauthScope') }}</Label>
+              <Input id="mcp-oauth-scope" v-model="form.oauthScope" class="font-mono" :placeholder="$t('mcp.form.oauthScopePlaceholder')" />
+            </div>
+          </div>
         </template>
 
         <template v-else>
@@ -198,7 +236,19 @@ const form = reactive({
   headers: [] as { key: string; value: string }[],
   enabled: true,
   description: '',
+  oauthClientId: '',
+  oauthClientSecret: '',
+  oauthScope: '',
 })
+const secretCleared = ref(false)
+
+const usesOAuth = computed(() => !form.headers.some(row => row.key.trim().toLowerCase() === 'authorization'))
+const hasStoredSecret = computed(() => props.mode === 'edit' && !!props.server?.oauth?.hasClientSecret && !secretCleared.value)
+
+function clearSecret() {
+  secretCleared.value = true
+  form.oauthClientSecret = ''
+}
 const credentialInputs = reactive<Record<string, string>>({})
 const clearedCredentials = reactive(new Set<string>())
 
@@ -237,6 +287,10 @@ watch(() => [props.open, props.server] as const, ([isOpen, server]) => {
   form.headers = toRows(source?.headers)
   form.enabled = source?.enabled ?? true
   form.description = source?.description ?? ''
+  form.oauthClientId = source?.oauth?.clientId ?? ''
+  form.oauthScope = source?.oauth?.scope ?? ''
+  form.oauthClientSecret = ''
+  secretCleared.value = false
   for (const key of Object.keys(credentialInputs)) delete credentialInputs[key]
   clearedCredentials.clear()
 }, { immediate: true })
@@ -250,10 +304,22 @@ function toRecord(rows: { key: string; value: string }[]): Record<string, string
   return record
 }
 
+function oauthPayload() {
+  const clientId = form.oauthClientId.trim()
+  const scope = form.oauthScope.trim()
+  if (!usesOAuth.value || (!clientId && !scope)) return null
+  const clientSecret = form.oauthClientSecret ? form.oauthClientSecret : secretCleared.value ? null : undefined
+  return {
+    ...(clientId ? { clientId } : {}),
+    ...(scope ? { scope } : {}),
+    ...(clientSecret !== undefined ? { clientSecret } : {}),
+  }
+}
+
 function handleSubmit() {
   const base = { name: form.name.trim(), enabled: form.enabled, description: form.description.trim() }
   const payload: McpServerPayload = form.kind === 'http'
-    ? { ...base, kind: 'http', url: form.url.trim(), headers: toRecord(form.headers) }
+    ? { ...base, kind: 'http', url: form.url.trim(), headers: toRecord(form.headers), oauth: oauthPayload() }
     : {
         ...base,
         kind: 'stdio',
