@@ -445,7 +445,7 @@ describe('MCP credentials and HTTP servers', () => {
   function managerFor(servers: McpServerEntry[]) {
     return new McpConnectionManager({
       loadServers: () => servers,
-      resolveCredential: server => resolveMcpCredential(server, { dir }),
+      resolveCredential: (server, caller) => resolveMcpCredential(server, caller, { dir }),
       resolveWorkspace: () => dir,
       connectRetryDelaysMs: [5, 5],
       connectTimeoutMs: 2000,
@@ -466,9 +466,9 @@ describe('MCP credentials and HTTP servers', () => {
     expect(loadMcpPlaceholderValues('remote', { dir })).toEqual({ TOKEN: 'supersecret-token' })
     const status = getMcpPlaceholderStatus(remote(), { dir })
     expect(status).toEqual([{ name: 'TOKEN', configured: true, maskedValue: expect.not.stringContaining('secret') }])
-    expect(resolveMcpCredential(remote(), { dir })).toMatchObject({ owner: 'global', complete: true })
+    expect(resolveMcpCredential(remote(), 'global', { dir })).toMatchObject({ owner: 'global', complete: true })
     setMcpPlaceholderValues('remote', { TOKEN: null }, { dir })
-    expect(resolveMcpCredential(remote(), { dir })).toMatchObject({ complete: false, missing: ['TOKEN'] })
+    expect(resolveMcpCredential(remote(), 'global', { dir })).toMatchObject({ complete: false, missing: ['TOKEN'] })
     setMcpPlaceholderValues('remote', { TOKEN: 'x' }, { dir })
     deleteMcpCredentials('remote', { dir })
     expect(loadMcpPlaceholderValues('remote', { dir })).toEqual({})

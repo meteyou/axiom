@@ -5,9 +5,9 @@ import { McpAuthRequiredError, McpClient, McpHttpError, StdioTransport, Streamab
 import type { AuthProvider, McpTransport, Tool as McpTool } from '@earendil-works/pi-mcp'
 import { createMcpAuthProvider, McpOAuthAuthorizationRequiredError } from '@earendil-works/pi-mcp/oauth'
 import type { McpAuthProvider, McpOAuthServerStore, OAuthChallenge } from '@earendil-works/pi-mcp/oauth'
-import { applyMcpPlaceholders, loadMcpServers, mcpServerUsesOAuth } from './mcp-config.js'
+import { applyMcpPlaceholders, loadMcpServers, mcpCredentialMode, mcpServerUsesOAuth } from './mcp-config.js'
 import type { McpServerEntry } from './mcp-config.js'
-import { resolveMcpCredential } from './mcp-credential-store.js'
+import { MCP_SETTINGS_TAB_HINT, mcpCredentialStoreForOwner, resolveMcpCredential } from './mcp-credential-store.js'
 import { createMcpOAuthStore, MCP_OAUTH_CLIENT_NAME, mcpOAuthSettings } from './mcp-oauth.js'
 import { getWorkspaceDir } from './workspace.js'
 
@@ -21,11 +21,18 @@ const TRANSIENT_HTTP_STATUSES = new Set([408, 425, 429, 500, 502, 503, 504])
 /** `global` or a user id. */
 export type McpCredentialOwner = string
 
+/** The credential caller of a run: the user's id, or `global` for runs without a user. */
+export function mcpCallerFor(user: { id: number } | null | undefined): McpCredentialOwner {
+  return user ? String(user.id) : MCP_GLOBAL_OWNER
+}
+
 export type McpConnectionState = 'connecting' | 'connected' | 'disconnected' | 'failed' | 'needs_credential' | 'needs_sign_in'
 
 export const MCP_NEEDS_SIGN_IN_TEXT = 'needs sign-in'
 
 export interface McpCredentialResolution {
+  /** The owner whose connection is used; defaults to the caller. */
+  owner?: McpCredentialOwner
   complete: boolean
   missing: string[]
   values: Record<string, string>
@@ -125,7 +132,7 @@ export class McpConnectionManager {
     return this.getServers().filter(server => server.enabled)
   }
 
-  /** Enabled servers whose credential for `owner` is complete. */
+  /** Enabled servers whose credential for the caller (`global` or a user id) is complete. */
   getUsableServers(owner: McpCredentialOwner = MCP_GLOBAL_OWNER): McpServerEntry[] {
     return this.getEnabledServers().filter(server => this.resolveCredential(server, owner).complete)
   }
@@ -146,21 +153,22 @@ export class McpConnectionManager {
     if (!server) return Promise.reject(new McpServerUnavailableError(serverName, 'not configured'))
     if (!server.enabled) return Promise.reject(new McpServerUnavailableError(serverName, 'disabled'))
 
-    const key = slotKey(serverName, owner)
+    const credential = this.resolveCredential(server, owner)
+    const effectiveOwner = credential.owner ?? owner
+    const key = slotKey(serverName, effectiveOwner)
     let slot = this.slots.get(key)
     if (!slot) {
-      slot = { server, owner, state: 'disconnected', stderr: '' }
+      slot = { server, owner: effectiveOwner, state: 'disconnected', stderr: '' }
       this.slots.set(key, slot)
     }
     if (slot.state === 'connected' && slot.connection) return Promise.resolve(slot.connection)
     if (slot.pending) return slot.pending
 
     const current = slot
-    const credential = this.resolveCredential(server, owner)
     current.credentialKey = credentialKey(credential.values)
     if (!credential.complete) {
       current.state = 'needs_credential'
-      current.error = needsCredentialText(credential.missing)
+      current.error = needsCredentialText(server, credential.missing)
       return Promise.reject(new McpServerUnavailableError(serverName, current.error))
     }
     current.state = 'connecting'
@@ -201,16 +209,18 @@ export class McpConnectionManager {
     }
   }
 
-  getConnectionInfo(serverName: string, owner: McpCredentialOwner = MCP_GLOBAL_OWNER): McpConnectionInfo {
+  /** State of the connection the caller (`global` or a user id) would use. */
+  getConnectionInfo(serverName: string, caller: McpCredentialOwner = MCP_GLOBAL_OWNER): McpConnectionInfo {
+    const server = this.getServers().find(entry => entry.name === serverName)
+    const credential = server?.enabled ? this.resolveCredential(server, caller) : undefined
+    const owner = credential?.owner ?? caller
     const slot = this.slots.get(slotKey(serverName, owner))
     let state = slot?.state ?? 'disconnected'
     let error = slot?.error
     if (state === 'disconnected' || state === 'needs_credential') {
-      const server = this.getServers().find(entry => entry.name === serverName)
-      const credential = server?.enabled ? this.resolveCredential(server, owner) : undefined
-      if (credential && !credential.complete) {
+      if (server && credential && !credential.complete) {
         state = 'needs_credential'
-        error = needsCredentialText(credential.missing)
+        error = needsCredentialText(server, credential.missing)
       } else if (state === 'needs_credential') {
         state = 'disconnected'
         error = undefined
@@ -259,10 +269,13 @@ export class McpConnectionManager {
     const stale: Slot[] = []
     for (const [key, slot] of this.slots) {
       const current = byName.get(slot.server.name)
+      const credential = current?.enabled ? this.resolveCredential(current, slot.owner) : undefined
       if (
-        current?.enabled
+        current
+        && credential
         && JSON.stringify(current) === JSON.stringify(slot.server)
-        && credentialKey(this.resolveCredential(current, slot.owner).values) === slot.credentialKey
+        && (credential.owner ?? slot.owner) === slot.owner
+        && credentialKey(credential.values) === slot.credentialKey
       ) continue
       this.slots.delete(key)
       stale.push(slot)
@@ -295,7 +308,7 @@ export class McpConnectionManager {
   }
 
   private resolveCredential(server: McpServerEntry, owner: McpCredentialOwner): McpCredentialResolution {
-    return (this.options.resolveCredential ?? (entry => resolveMcpCredential(entry)))(server, owner)
+    return (this.options.resolveCredential ?? ((entry, caller) => resolveMcpCredential(entry, caller)))(server, owner)
   }
 
   private async open(slot: Slot, resolved: McpServerEntry): Promise<McpConnection> {
@@ -314,7 +327,7 @@ export class McpConnectionManager {
 
   private createAuthProvider(slot: Slot, serverUrl: string): McpAuthProvider {
     const { server, owner } = slot
-    const store = this.options.oauthStore?.(server, owner) ?? createMcpOAuthStore(server.name, owner)
+    const store = this.options.oauthStore?.(server, owner) ?? createMcpOAuthStore(server.name, owner, ownerStore(owner))
     return createMcpAuthProvider({
       serverUrl,
       store,
@@ -414,8 +427,18 @@ function withHttpStatus(err: unknown): unknown {
   return err
 }
 
-function needsCredentialText(missing: string[]): string {
-  return `needs credential (no value for ${missing.map(name => '${' + name + '}').join(', ')})`
+function ownerStore(owner: McpCredentialOwner) {
+  const store = mcpCredentialStoreForOwner(owner)
+  if (!store) throw new Error(`no credential store for owner "${owner}"`)
+  return store
+}
+
+function needsCredentialText(server: McpServerEntry, missing: string[]): string {
+  const detail = missing.length > 0 ? ` (no value for ${missing.map(name => '${' + name + '}').join(', ')})` : ''
+  if (mcpCredentialMode(server) === 'per_user') {
+    return `needs your own credential${detail}; set it under ${MCP_SETTINGS_TAB_HINT}`
+  }
+  return `needs credential${detail}`
 }
 
 function credentialKey(values: Record<string, string>): string {
