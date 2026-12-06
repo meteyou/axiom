@@ -1,4 +1,4 @@
-import type { McpServerInput } from '@axiom/core'
+import { MCP_SERVER_DESCRIPTION_MAX_CHARS, type McpServerInput } from '@axiom/core'
 
 export type ParseResult<T> = { ok: true; value: T } | { ok: false; error: string }
 
@@ -26,10 +26,21 @@ export function parseMcpServerBody(body: unknown): ParseResult<McpServerBody> {
   }
   const enabled = b.enabled !== false
 
+  if (b.description !== undefined && b.description !== null && typeof b.description !== 'string') {
+    return { ok: false, error: 'description must be a string' }
+  }
+  const description = b.description === undefined ? undefined : typeof b.description === 'string' ? b.description.trim() : ''
+  if (description && description.length > MCP_SERVER_DESCRIPTION_MAX_CHARS) {
+    return { ok: false, error: `description must be at most ${MCP_SERVER_DESCRIPTION_MAX_CHARS} characters` }
+  }
+
   if (b.type === 'sse' || b.kind === 'sse') return { ok: false, error: SSE_HINT }
-  if (b.kind === 'http' || (b.kind === undefined && b.url !== undefined)) return parseHttpServer(name, b, enabled)
-  if (b.kind !== undefined && b.kind !== 'stdio') return { ok: false, error: 'kind must be "stdio" or "http"' }
-  return parseStdioServer(name, b, enabled)
+  const parsed = b.kind === 'http' || (b.kind === undefined && b.url !== undefined)
+    ? parseHttpServer(name, b, enabled)
+    : b.kind !== undefined && b.kind !== 'stdio'
+      ? { ok: false as const, error: 'kind must be "stdio" or "http"' }
+      : parseStdioServer(name, b, enabled)
+  return parsed.ok ? { ok: true, value: { ...parsed.value, ...(description !== undefined ? { description } : {}) } } : parsed
 }
 
 function parseHttpServer(name: string, b: Record<string, unknown>, enabled: boolean): ParseResult<McpServerBody> {

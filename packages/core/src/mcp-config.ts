@@ -136,6 +136,7 @@ export interface McpStdioServerInput {
   env: Record<string, string>
   cwd?: string
   enabled: boolean
+  description?: string
 }
 
 export interface McpHttpServerInput {
@@ -143,6 +144,7 @@ export interface McpHttpServerInput {
   url: string
   headers: Record<string, string>
   enabled: boolean
+  description?: string
 }
 
 export type McpServerInput = McpStdioServerInput | McpHttpServerInput
@@ -218,6 +220,11 @@ export function saveMcpServer(
   const base = previousName !== undefined ? servers[previousName] : undefined
   const preserved = base && typeof base === 'object' && !Array.isArray(base) ? { ...(base as Record<string, unknown>) } : {}
   for (const field of TRANSPORT_FIELDS) delete preserved[field]
+  if (input.description !== undefined) {
+    delete preserved.description
+    const description = input.description.trim()
+    if (description) preserved.description = description
+  }
   const entry: Record<string, unknown> = isHttpInput(input)
     ? { ...preserved, url: input.url, headers: input.headers, enabled: input.enabled }
     : {

@@ -426,6 +426,7 @@ export {
 } from './mcp-credential-store.js'
 export type { McpPlaceholderStatus, McpResolvedCredential } from './mcp-credential-store.js'
 export { createMcpAgentTool, createMcpScriptToolSource } from './mcp-tools.js'
+export { buildMcpServersSection, MCP_SERVER_DESCRIPTION_MAX_CHARS, MCP_SERVERS_SECTION_MAX_CHARS } from './mcp-prompt-section.js'
 export {
   TURN_ERROR_KIND,
   buildTurnErrorMetadata,

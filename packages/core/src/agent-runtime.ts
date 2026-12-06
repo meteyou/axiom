@@ -40,6 +40,7 @@ import {
 } from './codemode-tool.js'
 import { getMcpConnectionManager } from './mcp-connection-manager.js'
 import { createMcpScriptToolSource } from './mcp-tools.js'
+import { listMcpServersForPrompt } from './mcp-prompt-section.js'
 import type { CodemodeNestedCallSnapshot } from './codemode-tool.js'
 import type { QuotaServiceLike } from './quota-tool.js'
 import { loadSecretsDecrypted } from './secrets-config.js'
@@ -994,6 +995,7 @@ class PiAgentRuntime implements AgentRuntimeBoundary, AgentRuntimePiAgentAccess 
       availableProviders,
       availableImageModels,
       defaultTaskThinkingLevel: readBackgroundThinkingLevelFromConfig() ?? 'off',
+      mcpServers: activeTools.has(CODEMODE_TOOL_NAME) ? listMcpServersForPrompt() : undefined,
     })
   }
 

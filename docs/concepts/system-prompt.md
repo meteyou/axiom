@@ -26,7 +26,7 @@ They are rebuilt only in two situations:
 - **The conversation is [compacted](./compaction)** — the cache is invalidated at that point anyway, so the prompt is rebuilt with fresh content.
 
 ::: tip Changes apply from the next session
-Edits to `AGENTS.md`, `SOUL.md`, `MEMORY.md` or your profile, newly installed or created skills, the reply language, provider descriptions, and toggling image generation **do not change the running session**. They take effect with the next session: run `/new` to pick them up right away. No server restart is needed.
+Edits to `AGENTS.md`, `SOUL.md`, `MEMORY.md` or your profile, newly installed or created skills, the reply language, provider descriptions, MCP servers and their descriptions, and toggling image generation **do not change the running session**. They take effect with the next session: run `/new` to pick them up right away. No server restart is needed.
 :::
 
 A few more properties of this layout:
@@ -101,6 +101,14 @@ When image generation models are enabled, the block additionally contains a sepa
 
 XML-formatted listing of every active skill — name, description, location of the `SKILL.md` file, and an optional `<warning>` (e.g. when a skill needs an env var that isn't set). The agent reads `SKILL.md` with `file_read` when a request matches the description. Built-in and user-installed skills are listed in full; **agent-created** skills are capped at the 10 most recently used, with the rest reachable through the `skill_list` tool. When you ask the agent to save a workflow as a skill, it finds the built-in `skill-creator` skill here. See [Skills](./skills).
 
+### `<mcp_servers>`: connected MCP servers
+
+*Present when at least one MCP server is enabled and usable.*
+
+One line per [MCP server](./mcp): its namespace (the server name with `-` turned into `_`) and the description an admin wrote in the server form. A server without a description is listed with its namespace only. The block tells the agent that these tools are not declared directly: it calls them from a `codemode` script as `tools.mcp__<server>__<tool>(…)` and finds them with `searchTools()`.
+
+The text comes from the admin-written description, never live from the server, so a server cannot change the prompt on its own. Each description is cut at 250 characters and the whole block at 4096; servers that don't fit are counted in a closing line and stay reachable through `searchTools()`. Server changes apply from the next session or compaction, like every other prompt input. Background tasks get the same block (unless codemode is disabled for the cronjob); memory consolidation does not.
+
 ### `<paths>`: every path the agent needs
 
 *Always present.*
@@ -146,6 +154,7 @@ Background-task results follow the same rules. Before a result is injected, Axio
 - [Agent Instructions](./instructions) — the user-editable `AGENTS.md` and the non-prompt files (`CONSOLIDATION.md`, `HEARTBEAT.md`, `TASKS.md`).
 - [Built-in Tools](./tools) — the tools the agent gets alongside the prompt.
 - [Skills](./skills) — what powers `<available_skills>`.
+- [MCP Servers](./mcp) — what powers `<mcp_servers>`.
 - [Tasks & Cronjobs](./tasks-and-cronjobs) — the system referenced by the system rules.
 - [Context Compaction](./compaction) — when the prompt is rebuilt mid-session.
 - [Container file paths](./../reference/file-paths) — where `/data` and `/workspace` actually live on disk.

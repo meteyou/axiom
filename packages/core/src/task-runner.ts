@@ -29,6 +29,7 @@ import {
 } from './codemode-tool.js'
 import { getMcpConnectionManager } from './mcp-connection-manager.js'
 import { createMcpScriptToolSource } from './mcp-tools.js'
+import { listMcpServersForPrompt } from './mcp-prompt-section.js'
 import type { CodemodeNestedCallEnd, CodemodeNestedCallSnapshot } from './codemode-tool.js'
 import {
   ToolCallTracker,
@@ -458,6 +459,11 @@ export class TaskRunner {
       const scope = this.resolveTaskScope(task)
       const isConsolidation = task.triggerType === 'consolidation'
 
+      const disabledTools = overrides?.toolsOverride
+        ? parseDisabledTools(taskId, overrides.toolsOverride, overrides.toolsOverrideVersion)
+        : []
+      const codemodeEnabled = this.resolveCodemodeEnabledForTask(task, disabledTools)
+
       // Determine effective system prompt
       const baseSystemPrompt = overrides?.systemPromptOverride
         ? overrides.systemPromptOverride
@@ -467,6 +473,7 @@ export class TaskRunner {
           multiUser: isMultiUser(this.db),
           memoryDir: this.options.memoryDir,
           restrictedToMemory: isConsolidation,
+          mcpServers: codemodeEnabled ? listMcpServersForPrompt() : undefined,
         })
 
       // Inject attached-skills block (before the base prompt) so skill rules are
@@ -482,11 +489,7 @@ export class TaskRunner {
         : scope && this.options.createTools
           ? this.options.createTools({ scope, task })
           : (this.options.tools ?? [])
-      const disabledTools = overrides?.toolsOverride
-        ? parseDisabledTools(taskId, overrides.toolsOverride, overrides.toolsOverrideVersion)
-        : []
       effectiveTools = effectiveTools.filter(t => !disabledTools.includes(t.name))
-      const codemodeEnabled = this.resolveCodemodeEnabledForTask(task, disabledTools)
 
       // The codemode tool is bound to the task agent it is created for (it needs
       // that agent's live tools, transcript and after-tool hook), so it is built

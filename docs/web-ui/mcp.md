@@ -24,6 +24,7 @@ Click a row to edit the server. The row menu also offers **Enable**/**Disable** 
 Click **Add server** and fill in:
 
 - **Name** — letters, digits, `_` and `-`. It may not differ from an existing name only in `-` and `_`.
+- **Description for the agent** — optional, up to 250 characters. Shown in the agent's system prompt so it knows what the server is for; without one, the agent only sees the server name. Changes apply from the next session.
 - **Command** — the program to start, for example `npx`. Required.
 - **Arguments** — one argument per line.
 - **Environment** — variables passed to the server, such as an access token. Values are used literally.

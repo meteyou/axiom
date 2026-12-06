@@ -107,6 +107,11 @@ export class McpConnectionManager {
     return this.getServers().filter(server => server.enabled)
   }
 
+  /** Enabled servers whose credential for `owner` is complete. */
+  getUsableServers(owner: McpCredentialOwner = MCP_GLOBAL_OWNER): McpServerEntry[] {
+    return this.getEnabledServers().filter(server => this.resolveCredential(server, owner).complete)
+  }
+
   /** Connect the `global` connections of enabled servers in the background. Never throws or blocks. */
   warmUp(): void {
     for (const server of this.getEnabledServers()) {
