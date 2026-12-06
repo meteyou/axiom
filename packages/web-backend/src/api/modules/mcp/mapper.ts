@@ -2,7 +2,19 @@ import type { McpConnectionInfo, McpPlaceholderStatus, McpServerEntry } from '@a
 
 const MAX_ERROR_LENGTH = 2000
 
-export function mapMcpServer(server: McpServerEntry, info: McpConnectionInfo, placeholders: McpPlaceholderStatus[]) {
+export interface McpOAuthView {
+  signedIn: boolean
+  clientId: string | null
+  scope: string | null
+  hasClientSecret: boolean
+}
+
+export function mapMcpServer(
+  server: McpServerEntry,
+  info: McpConnectionInfo,
+  placeholders: McpPlaceholderStatus[],
+  oauth: McpOAuthView | null,
+) {
   const transport = server.kind === 'http'
     ? { kind: 'http' as const, url: server.url, headers: server.headers, command: null, args: [], env: {}, cwd: null }
     : { kind: 'stdio' as const, url: null, headers: {}, command: server.command, args: server.args, env: server.env, cwd: server.cwd ?? null }
@@ -12,6 +24,7 @@ export function mapMcpServer(server: McpServerEntry, info: McpConnectionInfo, pl
     enabled: server.enabled,
     description: server.description ?? null,
     placeholders,
+    oauth,
     state: info.state,
     error: info.error ? info.error.slice(0, MAX_ERROR_LENGTH) : null,
     stderrTail: info.stderrTail ?? null,
