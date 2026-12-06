@@ -1,8 +1,8 @@
 export type McpServerState = 'connected' | 'connecting' | 'disconnected' | 'failed' | 'needs_credential' | 'needs_sign_in'
 
-export type McpCredentialMode = 'shared' | 'per_user'
+export type McpCredentialMode = 'shared' | 'per_user' | 'per_user_or_shared'
 
-export const MCP_CREDENTIAL_MODES: readonly McpCredentialMode[] = ['shared', 'per_user']
+export const MCP_CREDENTIAL_MODES: readonly McpCredentialMode[] = ['shared', 'per_user', 'per_user_or_shared']
 
 export interface McpPlaceholderStatus {
   name: string
@@ -44,6 +44,8 @@ export interface McpServer {
   enabled: boolean
   description: string | null
   credentialMode: McpCredentialMode
+  /** Users with a complete own credential; null in `shared` mode. */
+  ownCredentialCount: number | null
   state: McpServerState
   error: string | null
   stderrTail: string | null

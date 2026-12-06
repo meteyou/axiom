@@ -58,6 +58,9 @@
               <TableRow v-for="server in servers" :key="server.name" class="cursor-pointer" @click="openEdit(server)">
                 <TableCell>
                   <div class="font-semibold text-foreground">{{ server.name }}</div>
+                  <div v-if="server.ownCredentialCount !== null" class="text-xs text-muted-foreground">
+                    {{ $t('mcp.ownCredentialCount', { count: server.ownCredentialCount }, server.ownCredentialCount) }}
+                  </div>
                 </TableCell>
                 <TableCell class="max-w-xs truncate font-mono text-xs" :title="commandLine(server)">
                   {{ commandLine(server) }}
