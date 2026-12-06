@@ -12,6 +12,7 @@ import {
   listUserActiveTaskIds,
   listUserCronjobIds,
   markWorkspaceProvisioned,
+  getMcpConnectionManager,
   purgeUserData,
   removeUserFolders,
   resolveUserScope,
@@ -358,6 +359,7 @@ export function createUsersRouter(options: UsersRouterOptions | Database): Route
 
       getAgentCore?.()?.discardUser(String(id))
       purgeUserData(db, id)
+      getMcpConnectionManager().reload().catch(err => console.warn(`[mcp] Reload after user deletion failed: ${(err as Error).message}`))
 
       const keptFolders = deleteFiles ? removeUserFolders(db, id).kept : []
 

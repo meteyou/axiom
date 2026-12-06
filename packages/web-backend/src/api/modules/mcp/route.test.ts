@@ -374,6 +374,27 @@ describe('MCP routes', () => {
       expect(manager.getConnectionInfo('personal', '2').state).toBe('needs_credential')
     })
 
+    it('in per_user_or_shared mode uses the own credential when set, else the shared one, and counts own credentials', async () => {
+      await setup()
+      await call('PUT', '/servers/personal', { name: 'personal', command: 'fake', env: { TOKEN: '${TOKEN}' }, credentialMode: 'per_user_or_shared' })
+      const before = await call('GET', '/me/servers', undefined, userToken)
+      expect(before.body.servers!.find(s => s.name === 'personal')).toMatchObject({ credentialMode: 'per_user_or_shared', credentialSource: 'shared' })
+      const set = await call('PUT', '/me/servers/personal/credentials', { values: { TOKEN: 'own-1' } }, userToken)
+      expect(set.body.server).toMatchObject({ credentialSource: 'own' })
+      const admin = await call('GET', '/servers')
+      expect(admin.body.servers!.find(s => s.name === 'personal')).toMatchObject({ ownCredentialCount: 1 })
+      expect(admin.body.servers!.find(s => s.name === 'team')).toMatchObject({ ownCredentialCount: null })
+      expect(JSON.stringify(admin.body)).not.toContain('own-1')
+
+      await call('PUT', '/servers/personal', { name: 'personal', command: 'fake', env: { TOKEN: '${TOKEN}' }, credentialMode: 'shared' })
+      const shared = await call('GET', '/me/servers', undefined, userToken)
+      expect(shared.body.servers!.find(s => s.name === 'personal')).toMatchObject({ credentialSource: 'shared' })
+      expect(fs.readFileSync(path.join(tempDataDir, 'users', 'user', 'mcp-credentials.json'), 'utf-8')).toContain('personal')
+
+      expect((await call('DELETE', '/servers/personal')).status).toBeLessThan(300)
+      expect(fs.readFileSync(path.join(tempDataDir, 'users', 'user', 'mcp-credentials.json'), 'utf-8')).not.toContain('personal')
+    })
+
     it('stores the bootstrap admin\'s own values apart from the defaults', async () => {
       await setup()
       await call('PUT', '/me/servers/personal/credentials', { values: { TOKEN: 'admin-own' } })
