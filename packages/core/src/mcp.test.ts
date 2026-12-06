@@ -11,7 +11,7 @@ import type { JsonRpcMessage } from '@earendil-works/pi-mcp'
 import { Type } from 'typebox'
 import { buildCodemodeDescription, createCodemodeTool, createNestedCallLogObserver } from './codemode-tool.js'
 import { McpConnectionManager } from './mcp-connection-manager.js'
-import { applyMcpPlaceholders, deleteMcpServer, loadMcpServers, mcpServerPlaceholders, parseMcpServers, saveMcpServer, setMcpServerEnabled } from './mcp-config.js'
+import { applyMcpPlaceholders, deleteMcpServer, isMcpToolHidden, loadMcpServers, mcpServerPlaceholders, parseMcpServers, saveMcpServer, setMcpServerEnabled } from './mcp-config.js'
 import {
   deleteMcpCredentials,
   getMcpPlaceholderStatus,
@@ -27,8 +27,10 @@ interface FakeTool {
   name: string
   description?: string
   inputSchema?: Record<string, unknown>
-  call: (args: Record<string, unknown>) => { content: { type: 'text'; text: string }[]; isError?: boolean; structuredContent?: unknown }
+  call: (args: Record<string, unknown>) => FakeResult | Promise<FakeResult>
 }
+
+type FakeResult = { content: { type: 'text'; text: string }[]; isError?: boolean; structuredContent?: unknown }
 
 /** A minimal MCP server on the server end of an in-memory transport pair. */
 class FakeServer {
@@ -77,7 +79,7 @@ class FakeServer {
     } else if (msg.method === 'tools/call') {
       const tool = this.tools.find(t => t.name === msg.params?.name)
       result = tool
-        ? tool.call((msg.params?.arguments ?? {}) as Record<string, unknown>)
+        ? await tool.call((msg.params?.arguments ?? {}) as Record<string, unknown>)
         : { content: [{ type: 'text', text: 'unknown tool' }], isError: true }
     } else if (msg.method === 'ping') {
       result = {}
@@ -348,6 +350,40 @@ describe('MCP in codemode', () => {
     expect(row.parent_tool_call_id).toBe('parent-1')
     expect(row.output.length).toBeLessThan(30_000)
     expect(row.output).not.toContain('structuredContent')
+  })
+
+  it('hides tools by exact name or pattern; an exact name wins over a pattern', async () => {
+    expect(isMcpToolHidden(['create_*', '!create_issue'], 'create_issue')).toBe(false)
+    expect(isMcpToolHidden(['create_*'], 'create_issue')).toBe(true)
+    expect(isMcpToolHidden(['b*g'], 'big')).toBe(true)
+    expect(isMcpToolHidden(['bo'], 'boom')).toBe(false)
+
+    servers[0] = stdio('github', { hiddenTools: ['b*', 'echo'] })
+    const out = textOf(await run(codemode(), `
+      const names = ALL_TOOLS.map(t => t.name).filter(n => n.startsWith("mcp__github"))
+      let error = ""
+      try { await tools.mcp__github__echo({ message: "x" }) } catch (e) { error = e.message }
+      return JSON.stringify({ names, error })`))
+    const json = JSON.parse(out.slice(out.indexOf('{')))
+    expect(json.names).toEqual(['mcp__github__create_issue'])
+    expect(json.error).not.toBe('')
+  })
+
+  it('rejects a call that exceeds the server timeout', async () => {
+    fakes.github!.tools.push({ name: 'slow', call: () => new Promise(() => {}) })
+    servers[0] = stdio('github', { timeoutMs: 50 })
+    const out = textOf(await run(codemode(), `
+      try { await tools.mcp__github__slow({}) } catch (e) { return "caught: " + e.message }`))
+    expect(out).toMatch(/caught: .*tim/i)
+  })
+
+  it('tests a server on a temporary connection without touching saved ones', async () => {
+    const ok = await manager.test(stdio('github'), {})
+    expect(ok).toMatchObject({ ok: true, instructions: 'GitHub server instructions' })
+    expect(ok.ok && ok.tools.length).toBe(4)
+    expect(manager.getConnectionInfo('github').state).toBe('disconnected')
+    failing.add('github')
+    expect(await manager.test(stdio('github'), {})).toMatchObject({ ok: false, error: expect.stringContaining('ENOENT') })
   })
 })
 

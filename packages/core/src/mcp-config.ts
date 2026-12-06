@@ -16,6 +16,7 @@ export interface McpStdioServerEntry {
   /** Per-request timeout in milliseconds. */
   timeoutMs?: number
   description?: string
+  hiddenTools?: string[]
 }
 
 /** Pre-registered OAuth client of an HTTP server; its secret lives in the credential store. */
@@ -34,9 +35,33 @@ export interface McpHttpServerEntry {
   /** Per-request timeout in milliseconds. */
   timeoutMs?: number
   description?: string
+  hiddenTools?: string[]
 }
 
 export type McpServerEntry = McpStdioServerEntry | McpHttpServerEntry
+
+/**
+ * Entries of `hiddenTools` are exact tool names, patterns with `*`, or `!name` to keep
+ * one tool visible that a pattern hides. An exact entry wins over any pattern.
+ */
+export function isMcpToolHidden(hiddenTools: readonly string[] | undefined, toolName: string): boolean {
+  if (!hiddenTools?.length) return false
+  if (hiddenTools.includes(`!${toolName}`)) return false
+  if (hiddenTools.includes(toolName)) return true
+  return hiddenTools.some(entry => entry.includes('*') && !entry.startsWith('!') && hiddenPattern(entry).test(toolName))
+}
+
+function hiddenPattern(pattern: string): RegExp {
+  return new RegExp(`^${pattern.split('*').map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`)
+}
+
+function hiddenToolsError(value: unknown): string | undefined {
+  if (value === undefined) return undefined
+  if (!Array.isArray(value) || value.some(entry => typeof entry !== 'string' || !entry.trim())) {
+    return 'hiddenTools must be an array of non-empty strings'
+  }
+  return undefined
+}
 
 const PLACEHOLDER = /\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g
 
@@ -125,11 +150,18 @@ export function parseMcpServers(raw: unknown, logger: Pick<typeof console, 'warn
       logger.warn(`[mcp] Skipping server "${name}": "!command" values are not supported`)
       continue
     }
+    const hiddenError = hiddenToolsError((value as Record<string, unknown>).hiddenTools)
+    if (hiddenError) {
+      logger.warn(`[mcp] Skipping server "${name}": ${hiddenError}`)
+      continue
+    }
+    const hiddenTools = (value as { hiddenTools?: string[] }).hiddenTools
     namespaces.add(namespace)
     const common = {
       enabled: config.enabled !== false,
       ...(config.timeout ? { timeoutMs: Math.round(config.timeout * 1000) } : {}),
       ...(config.description ? { description: config.description } : {}),
+      ...(hiddenTools?.length ? { hiddenTools: [...hiddenTools] } : {}),
     }
     if (result.kind === 'http') {
       const oauth = oauthClientConfig(result.config.oauth)
@@ -157,6 +189,10 @@ export interface McpStdioServerInput {
   cwd?: string
   enabled: boolean
   description?: string
+  /** Per-request timeout in milliseconds; `undefined` keeps the stored value, `null` restores the default. */
+  timeoutMs?: number | null
+  /** `undefined` keeps the stored list. */
+  hiddenTools?: string[]
 }
 
 export interface McpHttpServerInput {
@@ -167,6 +203,8 @@ export interface McpHttpServerInput {
   oauth?: McpOAuthClientConfig | null
   enabled: boolean
   description?: string
+  timeoutMs?: number | null
+  hiddenTools?: string[]
 }
 
 export type McpServerInput = McpStdioServerInput | McpHttpServerInput
@@ -254,6 +292,15 @@ export function saveMcpServer(
     const description = input.description.trim()
     if (description) preserved.description = description
   }
+  if (input.timeoutMs !== undefined) {
+    delete preserved.timeout
+    if (input.timeoutMs !== null) preserved.timeout = input.timeoutMs / 1000
+  }
+  if (input.hiddenTools !== undefined) {
+    delete preserved.hiddenTools
+    const hidden = [...new Set(input.hiddenTools.map(entry => entry.trim()).filter(Boolean))]
+    if (hidden.length) preserved.hiddenTools = hidden
+  }
   if (isHttpInput(input) && input.oauth !== undefined) {
     delete preserved.oauth
     const oauth = oauthClientConfig(input.oauth ?? undefined)
@@ -273,6 +320,8 @@ export function saveMcpServer(
 
   const result = validateMcpServerConfig(name, entry)
   if (result.kind === 'invalid') throw new McpServerConfigError(result.error, 'invalid')
+  const hiddenError = hiddenToolsError(entry.hiddenTools)
+  if (hiddenError) throw new McpServerConfigError(hiddenError, 'invalid')
   const values = isHttpInput(input) ? input.headers : input.env
   if (Object.values(values).some(v => v.startsWith('!'))) {
     throw new McpServerConfigError('Values starting with "!" are not supported', 'invalid')
