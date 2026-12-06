@@ -9,7 +9,7 @@ Why: provider prompt caching covers the prefix *system prompt → tool declarati
 `PiAgentRuntime` owns a `SessionSnapshot { prompt, sections, tools }`.
 
 - **Built lazily on the first turn** of a session via `ensureSnapshot()`: `streamPrompt` and `retryLastTurn` call it, and task injections (`injectTaskResult` → `processTaskInjection` in `agent.ts`) enter through `streamPrompt` as well. An injection that arrives before any user message builds the snapshot too.
-- **`rebuildSnapshot()`** assembles the prompt (`assembleSystemPromptWithSections` in `memory.ts`, or the runtime's fixed prompt), the tool list (`baseTools` + image generation + codemode), sets `agent.state.tools` and returns the system message carrying `toolsAdded`. Image-generation and codemode syncing happens **only here** — toggling them mid-session never changes the running tool list.
+- **`rebuildSnapshot()`** assembles the prompt (`assembleSystemPromptWithSections` in `memory.ts`, or the runtime's fixed prompt), the tool list (`baseTools` + image generation + codemode; MCP tools are never part of it, see below), sets `agent.state.tools` and returns the system message carrying `toolsAdded`. Image-generation and codemode syncing happens **only here** — toggling them mid-session never changes the running tool list.
 - **Rebuilt on compaction**: the compactor's `rebuildSystemMessage` callback calls `rebuildSnapshot()` (the cache is invalidated anyway) and sets `announceChannelAgain`, because the channel prefix may have been folded into the summary.
 - **Dropped on session end**: `clearMessages()` removes the system message and sets `snapshot = null`; the next turn builds a fresh one.
 - **Context breakdown** (`getContextUsage`) uses `snapshot.sections` only while the leading system message still equals `snapshot.prompt`.
@@ -18,9 +18,15 @@ There is deliberately no mid-session prompt refresh. Anything that feeds the pro
 
 ### Prompt layout
 
-`assembleSystemPromptWithSections` emits, in order: `personality`, `instructions`, `agent_rules`, `system_rules`, `core_memory`, `recent_memory`, `current_user`, `user_profile`, `available_providers`, `available_skills`, `paths`, `language`. Section keys live in the core contract (`SystemPromptSectionKey`) and have en/de labels in the frontend locales — keep all three in sync.
+`assembleSystemPromptWithSections` emits, in order: `personality`, `instructions`, `agent_rules`, `system_rules`, `core_memory`, `recent_memory`, `current_user`, `user_profile`, `available_providers`, `available_skills`, `mcp_servers`, `paths`, `language`. Section keys live in the core contract (`SystemPromptSectionKey`) and have en/de labels in the frontend locales — keep all three in sync.
 
 `buildSystemRules()` and `buildPathsBlock()` (`system-prompt-blocks.ts`) are pure and shared with the background task prompt (`task-system-prompt.ts`, `variant: 'task'`). Safety rules belong in `buildSystemRules`, not in the `AGENTS.md` template: users rewrite `AGENTS.md`, and the template only seeds missing files (existing installations are never migrated).
+
+`mcp_servers` (`buildMcpServersSection` in `mcp-prompt-section.ts`) lists the MCP servers usable by the runtime's credential owner (`getUsableServers(owner)`) with their admin-written descriptions only — never text from the server. It is bounded (250 chars per server, 4096 total) and frozen with the snapshot like every other section; background task prompts get it unless the cronjob disables `codemode`. Details: `mcp-architecture.md`.
+
+### Script-only tools
+
+MCP tools are **script-only**: they are not declared to the provider and not in `snapshot.tools`, so adding servers or a server changing its tool list never invalidates the prompt cache. Codemode resolves them per script run from a `ScriptToolSource` (`createMcpScriptToolSource`) and exposes them through `searchTools`/`describeTool`/`describeNamespace`. Use this pattern for any large or dynamic tool set instead of growing the declared tool list.
 
 Things that must **not** go into the system prompt because they change within a session: the date/time, the channel, anything listing growing data (e.g. wiki page names — use `memory_search` and the wiki FTS index in `wiki-index.ts` instead).
 
