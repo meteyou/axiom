@@ -63,5 +63,6 @@ export function useMcpServers() {
     }),
     setEnabled: (name: string, enabled: boolean) => run(() => mcpApi.setEnabled(name, enabled)),
     deleteServer: (name: string) => run(() => mcpApi.deleteServer(name)),
+    signOut: (name: string) => run(() => mcpApi.signOut(name)),
   }
 }

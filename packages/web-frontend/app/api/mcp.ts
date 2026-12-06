@@ -1,9 +1,16 @@
-export type McpServerState = 'connected' | 'connecting' | 'disconnected' | 'failed' | 'needs_credential'
+export type McpServerState = 'connected' | 'connecting' | 'disconnected' | 'failed' | 'needs_credential' | 'needs_sign_in'
 
 export interface McpPlaceholderStatus {
   name: string
   configured: boolean
   maskedValue: string
+}
+
+export interface McpServerOAuth {
+  signedIn: boolean
+  clientId: string | null
+  scope: string | null
+  hasClientSecret: boolean
 }
 
 export interface McpServer {
@@ -16,6 +23,8 @@ export interface McpServer {
   url: string | null
   headers: Record<string, string>
   placeholders: McpPlaceholderStatus[]
+  /** Set for HTTP servers without an Authorization header, which sign in with OAuth. */
+  oauth: McpServerOAuth | null
   enabled: boolean
   description: string | null
   state: McpServerState
@@ -30,8 +39,23 @@ export type McpServerPayload = {
   description: string
 } & (
   | { kind: 'stdio'; command: string; args: string[]; env: Record<string, string>; cwd?: string }
-  | { kind: 'http'; url: string; headers: Record<string, string> }
+  | {
+      kind: 'http'
+      url: string
+      headers: Record<string, string>
+      /** clientSecret: omitted keeps the stored secret, null clears it. */
+      oauth?: { clientId?: string; scope?: string; clientSecret?: string | null } | null
+    }
 )
+
+export type McpSignInStart =
+  | { status: 'completed'; server: McpServer }
+  | { status: 'pending'; loginId: string; authUrl: string; usesCallback: boolean }
+
+export type McpSignInStatus =
+  | { status: 'pending' }
+  | { status: 'error'; error: string }
+  | { status: 'completed'; server: McpServer }
 
 /** Placeholder name to new value; null clears the stored value. */
 export type McpCredentialValues = Record<string, string | null>
@@ -52,5 +76,17 @@ export function useMcpApi() {
   const setCredentials = (name: string, values: McpCredentialValues) =>
     apiFetch<{ server: McpServer }>(`/api/mcp/servers/${encodeURIComponent(name)}/credentials`, { method: 'PUT', body: JSON.stringify({ values }) })
 
-  return { listServers, createServer, updateServer, setEnabled, deleteServer, setCredentials }
+  const startSignIn = (name: string) =>
+    apiFetch<McpSignInStart>(`/api/mcp/servers/${encodeURIComponent(name)}/oauth/start`, { method: 'POST', body: '{}' })
+  const getSignInStatus = (loginId: string) =>
+    apiFetch<McpSignInStatus>(`/api/mcp/oauth/status/${encodeURIComponent(loginId)}`)
+  const completeSignIn = (name: string, loginId: string, redirectUrl: string) =>
+    apiFetch<{ server: McpServer }>(`/api/mcp/servers/${encodeURIComponent(name)}/oauth/complete`, {
+      method: 'POST',
+      body: JSON.stringify({ loginId, redirectUrl }),
+    })
+  const signOut = (name: string) =>
+    apiFetch<{ server: McpServer }>(`/api/mcp/servers/${encodeURIComponent(name)}/oauth`, { method: 'DELETE' })
+
+  return { listServers, createServer, updateServer, setEnabled, deleteServer, setCredentials, startSignIn, getSignInStatus, completeSignIn, signOut }
 }
