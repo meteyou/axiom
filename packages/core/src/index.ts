@@ -383,7 +383,9 @@ export type {
   CodemodeNestedCallEnd,
   CodemodeNestedCallObserver,
   CodemodeNestedCallSnapshot,
+  NamespacedAgentTool,
 } from './codemode-tool.js'
+export type { ToolNamespace } from './tool-search.js'
 export {
   TURN_ERROR_KIND,
   buildTurnErrorMetadata,

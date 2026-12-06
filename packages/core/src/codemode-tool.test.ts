@@ -673,7 +673,72 @@ describe('nested call observer and progress', () => {
   })
 })
 
+describe('discovery globals', () => {
+  function run(tool: AgentTool, code: string): Promise<AgentToolResult<Record<string, unknown>>> {
+    return tool.execute('parent-1', { code }) as Promise<AgentToolResult<Record<string, unknown>>>
+  }
+
+  const ns = { name: 'github', aliases: ['gh'], description: 'GitHub API', instructions: 'Use owner/repo' }
+  const tools = [
+    makeTool({ name: 'file_read', description: 'Read a file from the workspace', parameters: Type.Object({ path: Type.String() }) }),
+    makeTool({ name: 'file_write', description: 'Write a file' }),
+    makeTool({ name: 'mcp__github__list_issues', description: 'List issues', namespace: ns } as Partial<AgentTool> & { name: string }),
+  ]
+
+  it('searchTools returns ranked { name, description } entries with identifiers', async () => {
+    const result = await run(createCodemodeTool({ owner: makeOwner(tools) }), 'return await searchTools("read file")')
+    const entries = JSON.parse(textOf(result).split('Output:\n')[1]!.trim()) as { name: string; description: string }[]
+    expect(entries[0]).toEqual({ name: 'file_read', description: 'Read a file from the workspace' })
+    expect(entries.every(e => !e.name.includes('-'))).toBe(true)
+  })
+
+  it('searchTools defaults to a limit of 8 and filters by namespace', async () => {
+    const many = Array.from({ length: 12 }, (_, i) => makeTool({ name: `tool_${i}`, description: 'widget helper' }))
+    const codemode = createCodemodeTool({ owner: makeOwner([...many, ...tools]) })
+    expect(textOf(await run(codemode, 'return (await searchTools("widget")).length'))).toContain('\n8')
+    const filtered = await run(codemode, 'return (await searchTools("list", { namespace: "gh" })).map(t => t.name).join(",")')
+    expect(textOf(filtered)).toContain('mcp__github__list_issues')
+    const none = await run(codemode, 'return (await searchTools("read", { namespace: "github" })).length')
+    expect(textOf(none)).toContain('\n0')
+  })
+
+  it('rejects invalid arguments with a clear error', async () => {
+    const codemode = createCodemodeTool({ owner: makeOwner(tools) })
+    const out = textOf(await run(codemode, `
+      const msgs = []
+      for (const f of [() => searchTools(1), () => searchTools('x', { limit: 0 }), () => searchTools('x', { namespace: 3 }), () => describeTool(1), () => describeNamespace(1)]) {
+        try { await f(); msgs.push('ok') } catch (e) { msgs.push(e.message) }
+      }
+      return msgs.join('|')
+    `))
+    expect(out).toContain('searchTools() expects a query string|searchTools() limit must be a positive integer|searchTools() namespace must be a string|describeTool() expects a tool name|describeNamespace() expects a namespace name')
+  })
+
+  it('describeTool and describeNamespace resolve known names and undefined otherwise', async () => {
+    const codemode = createCodemodeTool({ owner: makeOwner(tools) })
+    const tool = textOf(await run(codemode, 'return await describeTool("file_read")'))
+    expect(tool).toContain('Read a file from the workspace')
+    expect(tool).toContain('path')
+    expect(textOf(await run(codemode, 'return String(await describeTool("nope"))'))).toContain('undefined')
+    expect(textOf(await run(codemode, 'return String(await describeNamespace("nope"))'))).toContain('undefined')
+    const nsOut = textOf(await run(codemode, 'return await describeNamespace("github")'))
+    expect(nsOut).toContain('{"name":"github","description":"GitHub API","instructions":"Use owner/repo","tools":["mcp__github__list_issues"]}')
+  })
+
+  it('does not record discovery calls as nested tool calls', async () => {
+    const starts: unknown[] = []
+    const codemode = createCodemodeTool({ owner: makeOwner(tools), observer: { onCallStart: i => starts.push(i) } })
+    const result = await run(codemode, 'await searchTools("file"); await describeTool("file_read"); await describeNamespace("github"); return 1')
+    expect(starts).toHaveLength(0)
+    expect(result.details.calls).toEqual([])
+  })
+})
+
 describe('codemode description', () => {
+  it('names the discovery globals and ALL_TOOLS', () => {
+    expect(buildCodemodeDescription([])).toContain('- `ALL_TOOLS`, `await searchTools(query, { limit?, namespace? })`, `await describeTool(name)`, `await describeNamespace(name)`')
+  })
+
   it('lists the globals and only the tools that differ from the general rule', () => {
     const tools = [
       makeTool({ name: 'file_read', description: 'Read a file from the workspace. It returns the content.' }),
