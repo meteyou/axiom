@@ -17,6 +17,7 @@ export function mapMcpServer(
   info: McpConnectionInfo,
   placeholders: McpPlaceholderStatus[],
   oauth: McpOAuthView | null,
+  ownCredentialCount: number | null = null,
 ) {
   const transport = server.kind === 'http'
     ? { kind: 'http' as const, url: server.url, headers: server.headers, command: null, args: [], env: {}, cwd: null }
@@ -28,6 +29,7 @@ export function mapMcpServer(
     description: server.description ?? null,
     credentialMode: mcpCredentialMode(server),
     placeholders,
+    ownCredentialCount,
     oauth,
     state: info.state,
     error: info.error ? info.error.slice(0, MAX_ERROR_LENGTH) : null,

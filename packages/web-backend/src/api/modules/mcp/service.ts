@@ -12,13 +12,15 @@ import {
   setMcpOAuthClientSecret,
   startMcpOAuthSignIn,
   McpServerConfigError,
+  countMcpOwnCredentials,
   deleteMcpCredentials,
+  deleteMcpCredentialsEverywhere,
   deleteMcpServer,
   getMcpConnectionManager,
   getMcpPlaceholderStatus,
   loadMcpPlaceholderValues,
   mcpServerPlaceholders,
-  renameMcpCredentials,
+  renameMcpCredentialsEverywhere,
   saveMcpServer,
   setMcpPlaceholderValues,
   setMcpServerEnabled,
@@ -126,11 +128,12 @@ export function createMcpService(options: McpServiceOptions = {}) {
           hasClientSecret: !!loadMcpOAuthClientSecret(server.name),
         }
       : null
-    return mapMcpServer(server, connections().getConnectionInfo(server.name, MCP_GLOBAL_OWNER), getMcpPlaceholderStatus(server), oauth)
+    const ownCredentialCount = mcpCredentialMode(server) === 'shared' ? null : countMcpOwnCredentials(server)
+    return mapMcpServer(server, connections().getConnectionInfo(server.name, MCP_GLOBAL_OWNER), getMcpPlaceholderStatus(server), oauth, ownCredentialCount)
   }
 
   function acceptsOwnCredential(server: McpServerEntry): boolean {
-    return mcpCredentialMode(server) === 'per_user' && mcpServerPlaceholders(server).length > 0
+    return mcpCredentialMode(server) !== 'shared' && mcpServerPlaceholders(server).length > 0
   }
 
   function toUserView(server: McpServerEntry, user: UserScope): McpUserServerView {
@@ -313,7 +316,7 @@ export function createMcpService(options: McpServiceOptions = {}) {
     async updateServer(previousName: string, body: McpServerBody): Promise<McpServerView> {
       const { name, oauthClientSecret: _secret, ...input } = body
       saveMcpServer(name, input, { previousName })
-      renameMcpCredentials(previousName, name)
+      renameMcpCredentialsEverywhere(previousName, name)
       saveClientSecret(name, body)
       await connections().reload()
       return toView(find(name))
@@ -327,7 +330,7 @@ export function createMcpService(options: McpServiceOptions = {}) {
 
     async deleteServer(name: string): Promise<void> {
       deleteMcpServer(name)
-      deleteMcpCredentials(name)
+      deleteMcpCredentialsEverywhere(name)
       await connections().reload()
     },
 
