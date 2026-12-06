@@ -47,7 +47,7 @@ beforeAll(async () => {
 
   db = initDatabase(':memory:')
   manager = new McpConnectionManager({
-    createTransport: entry => fakeTransport(entry.command),
+    createTransport: entry => fakeTransport(entry.kind === "stdio" ? entry.command : entry.headers.Authorization === "Bearer good-token-123" ? "fake" : "broken"),
     resolveWorkspace: () => tempDataDir,
     connectTimeoutMs: 1000,
   })
@@ -74,8 +74,13 @@ function configFile(): string {
   return path.join(tempDataDir, 'config', 'mcp-servers.json')
 }
 
+function credentialsFile(): string {
+  return path.join(tempDataDir, 'config', 'mcp-credentials.json')
+}
+
 beforeEach(async () => {
   fs.rmSync(configFile(), { force: true })
+  fs.rmSync(credentialsFile(), { force: true })
   await manager.reload()
 })
 
@@ -179,5 +184,57 @@ describe('MCP routes', () => {
     expect(manager.getConnectionInfo('srv').state).toBe('disconnected')
     expect((await call('GET', '/servers')).body.servers).toEqual([])
     expect((await call('DELETE', '/servers/srv')).status).toBe(404)
+  })
+
+  it('connects an HTTP server once its header placeholder has a value and never returns the value', async () => {
+    const created = await call('POST', '/servers', { name: 'remote', url: 'https://example.com/mcp', headers: { Authorization: 'Bearer ${TOKEN}' } })
+    expect(created.status).toBe(201)
+    expect(created.body.server).toMatchObject({
+      kind: 'http',
+      url: 'https://example.com/mcp',
+      state: 'needs_credential',
+      placeholders: [{ name: 'TOKEN', configured: false, maskedValue: '' }],
+    })
+    expect(created.body.server?.error).toMatch(/TOKEN/)
+
+    const set = await call('PUT', '/servers/remote/credentials', { values: { TOKEN: 'good-token-123' } })
+    expect(set.status).toBe(200)
+    expect(JSON.stringify(set.body)).not.toContain('good-token-123')
+    expect(set.body.server?.placeholders).toEqual([{ name: 'TOKEN', configured: true, maskedValue: expect.not.stringContaining('token') }])
+    await waitForState('remote', 'connected')
+    expect(JSON.stringify((await call('GET', '/servers')).body)).not.toContain('good-token-123')
+    expect(fs.readFileSync(credentialsFile(), 'utf-8')).not.toContain('good-token-123')
+    expect(process.env.TOKEN).toBeUndefined()
+
+    const cleared = await call('PUT', '/servers/remote/credentials', { values: { TOKEN: null } })
+    expect(cleared.body.server).toMatchObject({ state: 'needs_credential' })
+    await expect(manager.connect('remote')).rejects.toThrow(/MCP server "remote" is unavailable: needs credential/)
+
+    expect((await call('PUT', '/servers/remote/credentials', { values: { OTHER: 'x' } })).status).toBe(400)
+    expect((await call('PUT', '/servers/remote/credentials', { values: { TOKEN: 'x' } }, userToken)).status).toBe(403)
+  })
+
+  it('resolves placeholders in stdio env values', async () => {
+    await call('POST', '/servers', { name: 'local', command: 'fake', env: { API_KEY: '${KEY}' } })
+    await waitForState('local', 'needs_credential')
+    await call('PUT', '/servers/local/credentials', { values: { KEY: 'k' } })
+    await waitForState('local', 'connected')
+  })
+
+  it('deletes stored credentials with the server and moves them on rename', async () => {
+    await call('POST', '/servers', { name: 'remote', url: 'https://example.com/mcp', headers: { Authorization: 'Bearer ${TOKEN}' } })
+    await call('PUT', '/servers/remote/credentials', { values: { TOKEN: 'good-token-123' } })
+    await call('PUT', '/servers/remote', { name: 'remote2', url: 'https://example.com/mcp', headers: { Authorization: 'Bearer ${TOKEN}' } })
+    await waitForState('remote2', 'connected')
+    await call('DELETE', '/servers/remote2')
+    expect(JSON.parse(fs.readFileSync(credentialsFile(), 'utf-8')).servers).toEqual({})
+  })
+
+  it('rejects the legacy SSE transport with a hint', async () => {
+    for (const body of [{ name: 'old', type: 'sse', url: 'https://example.com/sse' }, { name: 'old', url: 'https://example.com/sse' }]) {
+      const res = await call('POST', '/servers', body)
+      expect(res.status).toBe(400)
+      expect(res.body.error).toMatch(/SSE.*streamable HTTP/)
+    }
   })
 })
