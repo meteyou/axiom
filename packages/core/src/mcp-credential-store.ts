@@ -192,7 +192,14 @@ export function hasCompleteMcpCredential(server: McpServerEntry, options: McpCre
     const stored = loadMcpPlaceholderValues(server.name, options)
     return placeholders.every(name => !!stored[name])
   }
-  return mcpServerUsesOAuth(server) && !!readFile(options).servers[server.name]?.oauth
+  if (!mcpServerUsesOAuth(server)) return false
+  // The OAuth state is saved when a sign-in starts; only tokens make it a usable credential.
+  const json = loadMcpOAuthStateJson(server.name, options)
+  try {
+    return !!json && !!(JSON.parse(json) as { tokens?: { access_token?: string } }).tokens?.access_token
+  } catch {
+    return false
+  }
 }
 
 /** How many users have set a complete own credential for the server; never reveals values. */
