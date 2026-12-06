@@ -1663,7 +1663,27 @@
       "oauthClientSecret": "Client secret",
       "oauthClientSecretOptional": "Optional",
       "oauthScope": "Scope (optional)",
-      "oauthScopePlaceholder": "Scopes separated by spaces"
+      "oauthScopePlaceholder": "Scopes separated by spaces",
+      "timeout": "Request timeout (seconds)",
+      "timeoutHelp": "How long one request to the server may take. Default: 60 seconds.",
+      "hiddenTools": "Hidden tools",
+      "hiddenToolsHelp": "One entry per line: a tool name, a pattern with * (e.g. delete_*), or !name to show a tool a pattern hides. An exact name wins over a pattern. Hidden tools are not available to the agent.",
+      "test": "Test connection",
+      "testing": "Testing…",
+      "testSuccess": "Connected. The server offers {count} tools.",
+      "testFailed": "Connection failed: {error}",
+      "stderr": "Server output (stderr)",
+      "diagnostics": "Connection error",
+      "tools": "Tools",
+      "toolsHelp": "Switch a tool off to hide it from the agent. Changes apply when you save.",
+      "noTools": "Connect or test the server to see its tools.",
+      "toolVisible": "Available to the agent",
+      "annotations": {
+        "readOnly": "read-only",
+        "destructive": "destructive",
+        "idempotent": "idempotent",
+        "openWorld": "open world"
+      }
     },
     "createSuccess": "Server added.",
     "updateSuccess": "Server updated.",
