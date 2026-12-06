@@ -614,13 +614,6 @@
     "thinkingLevelHint": "Wie stark der Chat-Agent nachdenken soll, bevor er antwortet. Höhere Stufen sind langsamer und teurer. Modelle ohne Reasoning-Support ignorieren die Einstellung.",
     "backgroundThinkingLevel": "Denk-Level (Hintergrund)",
     "backgroundThinkingLevelHint": "Denk-Level für Hintergrund-Aufgaben, Loop-Detection, Faktextraktion, Gedächtnis-Konsolidierung und Session-Zusammenfassungen.",
-    "experimental": "Experimentell",
-    "codemodeSection": "Codemode",
-    "codemodeSectionHint": "Erlaubt dem Agenten, ein JavaScript-Skript auszuführen, das mehrere seiner Tools auf einmal aufruft – so erreicht nur die Ausgabe des Skripts das Modell.",
-    "codemodeTasksEnabled": "Codemode für Hintergrund-Aufgaben",
-    "codemodeMainAgentEnabled": "Codemode für den Haupt-Agenten",
-    "codemodeMainAgentEnabledHint": "Der Chat-Agent erhält ein Codemode-Tool zum Bündeln, Verketten und Filtern von Tool-Aufrufen. Gilt ab dem nächsten Gesprächsturn auf allen Kanälen; kein Neustart nötig.",
-    "codemodeTasksEnabledHint": "Aufgaben-Agenten (benutzer-, agenten-, cronjob- und heartbeat-gestartet) erhalten ein Codemode-Tool zum Bündeln, Verketten und Filtern von Tool-Aufrufen. Gilt für Aufgaben, die nach der Änderung gestartet werden; die Gedächtnis-Konsolidierung nutzt es nie.",
     "thinkingLevelOptions": {
       "off": "Aus (am schnellsten, am günstigsten)",
       "minimal": "Minimal",
@@ -1510,10 +1503,10 @@
       "thinkingLevelDefault": "Standard (Hintergrund-Thinking-Stufe)",
       "thinkingLevelHelp": "Denkaufwand des Task-Agenten bei jedem Lauf. Angeboten werden nur Stufen, die das gewählte Modell unterstützt.",
       "codemode": "Skriptierte Tool-Aufrufe (Codemode)",
-      "codemodeInherit": "Übernehmen (globale Task-Einstellung)",
+      "codemodeInherit": "Standard (an)",
       "codemodeOn": "An",
       "codemodeOff": "Aus",
-      "codemodeHelp": "Bestimmt, ob der Task-Agent Tool-Aufrufe in einem JavaScript-Skript bündeln und verketten darf. Inherit folgt der globalen Codemode-Einstellung für Hintergrund-Tasks. Tool-Überschreibungen gelten auch innerhalb von Skripten."
+      "codemodeHelp": "Bestimmt, ob der Task-Agent Tool-Aufrufe in einem JavaScript-Skript bündeln und verketten darf. Standard bedeutet an. Tool-Überschreibungen gelten auch innerhalb von Skripten."
     },
     "badges": {
       "customTools": "eigene Tools",
