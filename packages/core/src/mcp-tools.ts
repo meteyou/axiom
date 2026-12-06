@@ -38,10 +38,10 @@ export function createMcpAgentTool(
     namespace,
     async execute(_toolCallId, params, signal): Promise<AgentToolResult<unknown>> {
       const current = await manager.connect(serverName, owner)
-      const result = await current.client.callTool(tool.name, (params ?? {}) as Record<string, unknown>, {
+      const result = await manager.track(current, () => current.client.callTool(tool.name, (params ?? {}) as Record<string, unknown>, {
         signal,
         timeoutMs: current.requestTimeoutMs,
-      })
+      }))
       const { _meta: _ignored, ...callResult } = result as typeof result & { _meta?: unknown }
       const { content } = await limitMcpContent(toLlmContent(result))
       return {
