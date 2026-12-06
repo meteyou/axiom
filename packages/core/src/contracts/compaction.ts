@@ -56,6 +56,7 @@ const SYSTEM_PROMPT_SECTION_LABELS = {
   user_profile: 'User profile',
   available_providers: 'Providers & models',
   available_skills: 'Skills',
+  mcp_servers: 'MCP servers',
   paths: 'Paths',
   language: 'Language',
   other: 'Other',

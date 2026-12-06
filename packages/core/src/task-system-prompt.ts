@@ -1,6 +1,7 @@
 import { getAgentSkillsDir } from './agent-skills.js'
 import { getConfigDir, getDefaultTimezone, getDocsPath, getReadmePath } from './config.js'
 import { formatDateKey, getMemoryDir, readTasksGuidelinesFile } from './memory.js'
+import { buildMcpServersSection, type McpServerPromptEntry } from './mcp-prompt-section.js'
 import { buildPathsBlock, buildSystemRules } from './system-prompt-blocks.js'
 import type { UserScope } from './user-scope.js'
 import { getWorkspaceDir } from './workspace.js'
@@ -16,6 +17,8 @@ export interface TaskSystemPromptOptions {
   now?: Date
   /** Memory consolidation: no workspace, so no workspace rule and no paths cheatsheet. */
   restrictedToMemory?: boolean
+  /** Usable MCP servers for `<mcp_servers>`; ignored for memory consolidation. */
+  mcpServers?: McpServerPromptEntry[]
 }
 
 const TASK_OUTPUT_FORMAT = `Your final message MUST follow this exact format:
@@ -71,6 +74,11 @@ Memory tools and chat history only return this user's data. Never include or act
       personalPaths,
       legacyUsername: scope?.username,
     }))
+  }
+
+  if (!options.restrictedToMemory) {
+    const mcpSection = buildMcpServersSection(options.mcpServers ?? [])
+    if (mcpSection) sections.push(mcpSection)
   }
 
   sections.push(TASK_OUTPUT_FORMAT)
