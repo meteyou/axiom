@@ -64,6 +64,13 @@ Use `Off` to exclude one job that misbehaves with scripts, for example on a weak
 - `await tools.<name>({ ...args })` — calls a tool and resolves to its result. A failed call **rejects** with the tool's error text.
 - Exactly the tools the owning agent has, minus `codemode` itself (no recursion). A tool you disabled for a cronjob stays uncallable from its scripts — tool restrictions cannot be bypassed through codemode.
 - Parallel calls via `Promise.all` / `Promise.allSettled`; one result feeding the next; filter and aggregate before anything reaches the model.
+- Find tools from inside a script instead of relying on the tool description:
+  - `ALL_TOOLS` — every callable tool as `{ name, description }`.
+  - `await searchTools(query, { limit, namespace })` — ranks the callable tools by relevance (name, description, parameters, and namespace) and resolves to `{ name, description }[]`, where `name` is the identifier to use on `tools`. Default limit 8; `namespace` restricts the search to one tool group, such as one MCP server.
+  - `await describeTool(name)` — resolves to the tool's description and TypeScript declaration, or `undefined` for an unknown name.
+  - `await describeNamespace(name)` — resolves to `{ name, description, instructions, tools }` for a tool group, or `undefined` for an unknown one.
+
+  Discovery calls are not listed as nested tool calls.
 - Output reaches the model through `text(value)`, `console.log(...)` lines, and a top-level `return value`. With several text items, each starts with a `==> text N/M <==` line.
 
 The script is raw JavaScript (not JSON, no code fence) run as an async function body: top-level `await` and `return` work. The sandbox (QuickJS compiled to WebAssembly) has **no Node, no file system, no network, no timers** — the only way to touch the outside world is your own tools. `shell` calls from inside a script resolve to a structured result: `{ output, exit_code }`, where a non-zero exit code does **not** reject — branch on `exit_code` instead.

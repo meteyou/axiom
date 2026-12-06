@@ -17,6 +17,7 @@ import {
   parseCodemodeSource,
   toCodemodeIdentifier,
 } from '@earendil-works/pi-codemode'
+import { renderToolSample } from '@earendil-works/pi-codemode/declarations'
 import type {
   CodemodeError,
   CodemodeJsonSchema,
@@ -31,6 +32,15 @@ import type { UploadDescriptor } from './uploads.js'
 import { omitToolResultStructuredContent, redactToolResultImages } from './llm-image.js'
 import type { Database } from './database.js'
 import { getWorkspaceDir } from './workspace.js'
+import {
+  Bm25Ranker,
+  createToolSearchDocument,
+  DEFAULT_TOOL_SEARCH_LIMIT,
+} from './tool-search.js'
+import type { ToolNamespace } from './tool-search.js'
+
+/** An agent tool that may belong to a namespace (for example one MCP server). */
+export type NamespacedAgentTool = AgentTool & { namespace?: ToolNamespace }
 
 export const CODEMODE_TOOL_NAME = 'codemode'
 
@@ -197,10 +207,10 @@ export function createCodemodeTool(options: CodemodeToolOptions): AgentTool {
         },
       }
 
+      const callable = options.owner.getTools().filter(tool => tool.name !== CODEMODE_TOOL_NAME)
       const sandbox = new CodemodeSandbox({
-        tools: options.owner.getTools()
-          .filter(tool => tool.name !== CODEMODE_TOOL_NAME)
-          .map(tool => buildSandboxTool(tool, toolCallId, calls, options, observer, collectUploads)),
+        tools: callable.map(tool => buildSandboxTool(tool, toolCallId, calls, options, observer, collectUploads)),
+        globals: createDiscoveryGlobals(callable),
         timeoutMs,
         memoryLimitBytes: CODEMODE_MEMORY_LIMIT_BYTES,
       })
@@ -219,6 +229,89 @@ export function createCodemodeTool(options: CodemodeToolOptions): AgentTool {
       return buildCodemodeResult(result, startedAt, maxOutputTokens, calls, uploads)
     },
   }
+}
+
+function isNamespaceName(namespace: ToolNamespace, query: string): boolean {
+  const queryId = toCodemodeIdentifier(query)
+  return [namespace.name, ...(namespace.aliases ?? [])]
+    .some(name => name === query || toCodemodeIdentifier(name) === queryId)
+}
+
+/**
+ * `searchTools()`, `describeTool()` and `describeNamespace()` over the script's callable tools.
+ * Globals are not recorded as nested calls.
+ */
+export function createDiscoveryGlobals(tools: NamespacedAgentTool[]): PiCodemodeTool[] {
+  const ranker = new Bm25Ranker()
+  const samples = new Map(tools.map(tool => [tool.name, renderToolSample({
+    name: tool.name,
+    description: tool.description,
+    inputSchema: tool.parameters as unknown as CodemodeJsonSchema,
+    outputSchema: (tool.outputSchema ?? undefined) as unknown as CodemodeJsonSchema | undefined,
+  })]))
+  const firstLine = (text: string | undefined): string => (text ?? '').trim().split(/\r?\n/, 1)[0] ?? ''
+
+  return [
+    {
+      name: 'searchTools',
+      spread: true,
+      signature: '(query: string, options?: { limit?: number; namespace?: string }): Promise<{ name: string; description: string }[]>',
+      execute: args => {
+        const [query, searchOptions] = args as [unknown, { limit?: unknown; namespace?: unknown } | null | undefined]
+        if (typeof query !== 'string') throw new Error('searchTools() expects a query string')
+        const limit = searchOptions?.limit ?? DEFAULT_TOOL_SEARCH_LIMIT
+        if (typeof limit !== 'number' || !Number.isInteger(limit) || limit <= 0) {
+          throw new Error('searchTools() limit must be a positive integer')
+        }
+        const namespace = searchOptions?.namespace
+        if (namespace !== undefined && namespace !== null && typeof namespace !== 'string') {
+          throw new Error('searchTools() namespace must be a string')
+        }
+        const documents = tools.flatMap(tool => {
+          if (namespace && (!tool.namespace || !isNamespaceName(tool.namespace, namespace))) return []
+          return [createToolSearchDocument(tool, tool.namespace)]
+        })
+        return ranker.rank(query, documents, limit).map(match => ({
+          name: toCodemodeIdentifier(match.name),
+          description: firstLine(tools.find(tool => tool.name === match.name)?.description),
+        }))
+      },
+    },
+    {
+      name: 'describeTool',
+      spread: true,
+      signature: '(name: string): Promise<string | undefined>',
+      execute: args => {
+        const [name] = args as unknown[]
+        if (typeof name !== 'string') throw new Error('describeTool() expects a tool name')
+        const tool = tools.find(candidate => candidate.name === name || toCodemodeIdentifier(candidate.name) === name)
+        return tool ? samples.get(tool.name) : undefined
+      },
+    },
+    {
+      name: 'describeNamespace',
+      spread: true,
+      signature: '(name: string): Promise<{ name: string; description?: string; instructions?: string; tools: string[] } | undefined>',
+      execute: args => {
+        const [name] = args as unknown[]
+        if (typeof name !== 'string') throw new Error('describeNamespace() expects a namespace name')
+        let namespace: ToolNamespace | undefined
+        const names: string[] = []
+        for (const tool of tools) {
+          if (!tool.namespace || !isNamespaceName(tool.namespace, name)) continue
+          namespace ??= tool.namespace
+          names.push(toCodemodeIdentifier(tool.name))
+        }
+        if (!namespace) return undefined
+        return {
+          name: namespace.name,
+          ...(namespace.description ? { description: namespace.description } : {}),
+          ...(namespace.instructions ? { instructions: namespace.instructions } : {}),
+          tools: names,
+        }
+      },
+    },
+  ]
 }
 
 /** Cap in characters for a string value in the compacted nested-call args. */
@@ -618,6 +711,7 @@ export function buildCodemodeDescription(tools: AgentTool[]): string {
     '- `text(value)` adds a text item to the output; a top-level `return value` does the same.',
     '- `console.log(...)` adds lines to a `<console_output>` block after the other output.',
     '- `exit()` ends the script successfully.',
+    '- `ALL_TOOLS`, `await searchTools(query, { limit?, namespace? })`, `await describeTool(name)`, `await describeNamespace(name)`: find tools and read their declarations.',
     '- With several text items, each starts with a `==> text N/M <==` line.',
   ].join('\n')
 
