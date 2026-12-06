@@ -17,6 +17,7 @@ MCP tools are not added to the agent's regular tool list. The agent calls them f
 - Each tool is named `mcp__<server>__<tool>`, for example `mcp__github__create_issue`. A `-` in the server name becomes `_`.
 - In a script, the agent finds tools with `searchTools()`, inspects one with `describeTool()` and calls it with `await tools.mcp__github__create_issue({ ... })`.
 - A call resolves to the server's full result.
+- The agent learns which servers exist from the [`<mcp_servers>` block](./system-prompt#mcp-servers-connected-mcp-servers) of its system prompt: one line per usable server with its namespace and the description written in the server form. Changes to servers show up there from the next session.
 
 ## Connections
 
@@ -49,6 +50,7 @@ Servers are stored in `/data/config/mcp-servers.json` in the common `mcpServers`
 | `env` | Environment variables for the server. Values are used literally. |
 | `cwd` | Working directory. Relative paths resolve against the workspace. |
 | `enabled` | `false` keeps the server configured but stopped. |
+| `description` | Shown to the agent in `<mcp_servers>`; cut at 250 characters. |
 
 Server names may contain letters, digits, `_` and `-`. Two names that differ only in `-` and `_` (such as `my-server` and `my_server`) are not allowed, because they would produce the same tool names.
 

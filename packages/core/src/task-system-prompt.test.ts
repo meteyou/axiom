@@ -136,4 +136,15 @@ describe('buildTaskSystemPrompt', () => {
     expect(prompt).not.toContain('<task_owner>')
     expect(prompt).toContain('<paths>')
   })
+
+  it('lists MCP servers for tasks but never for memory consolidation', () => {
+    const mcpServers = [{ name: 'github', description: 'GitHub issues' }]
+    const task = buildTaskSystemPrompt({ taskPrompt: 'x', scope: null, multiUser: false, memoryDir, configDir, mcpServers })
+    expect(task).toContain('<mcp_servers>')
+    expect(task).toContain('- mcp__github: GitHub issues')
+    const consolidation = buildTaskSystemPrompt({ taskPrompt: 'x', scope: null, multiUser: false, memoryDir, configDir, mcpServers, restrictedToMemory: true })
+    expect(consolidation).not.toContain('<mcp_servers>')
+    expect(buildTaskSystemPrompt({ taskPrompt: 'x', scope: null, multiUser: false, memoryDir, configDir })).not.toContain('<mcp_servers>')
+  })
+
 })
