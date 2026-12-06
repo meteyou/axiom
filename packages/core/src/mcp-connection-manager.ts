@@ -14,6 +14,7 @@ import { getWorkspaceDir } from './workspace.js'
 export const MCP_GLOBAL_OWNER = 'global'
 export const MCP_DEFAULT_CONNECT_TIMEOUT_MS = 30_000
 export const MCP_DEFAULT_REQUEST_TIMEOUT_MS = 60_000
+export const MCP_DEFAULT_IDLE_TIMEOUT_MS = 10 * 60_000
 const STDERR_TAIL_CHARS = 4000
 const DEFAULT_CONNECT_RETRY_DELAYS_MS = [1000, 3000]
 const TRANSIENT_HTTP_STATUSES = new Set([408, 425, 429, 500, 502, 503, 504])
@@ -77,6 +78,8 @@ export interface McpConnectionManagerOptions {
   /** OAuth state of an HTTP server without an `Authorization` header; defaults to the owner's credential store. */
   oauthStore?: (server: McpServerEntry, owner: McpCredentialOwner) => McpOAuthServerStore
   connectTimeoutMs?: number
+  /** Per-user connections without calls for this long are closed; `global` connections stay open. */
+  idleTimeoutMs?: number
   /** Workspace of a credential owner; relative `cwd` values and the reported root resolve against it. */
   resolveWorkspace?: (owner: McpCredentialOwner) => string
   logger?: Pick<typeof console, 'log' | 'warn'>
@@ -94,6 +97,8 @@ interface Slot {
   authProvider?: McpAuthProvider
   challenge?: OAuthChallenge
   closed?: boolean
+  activeCalls: number
+  idleTimer?: ReturnType<typeof setTimeout>
 }
 
 export class McpServerUnavailableError extends Error {
@@ -158,10 +163,13 @@ export class McpConnectionManager {
     const key = slotKey(serverName, effectiveOwner)
     let slot = this.slots.get(key)
     if (!slot) {
-      slot = { server, owner: effectiveOwner, state: 'disconnected', stderr: '' }
+      slot = { server, owner: effectiveOwner, state: 'disconnected', stderr: '', activeCalls: 0 }
       this.slots.set(key, slot)
     }
-    if (slot.state === 'connected' && slot.connection) return Promise.resolve(slot.connection)
+    if (slot.state === 'connected' && slot.connection) {
+      this.scheduleIdleClose(key, slot)
+      return Promise.resolve(slot.connection)
+    }
     if (slot.pending) return slot.pending
 
     const current = slot
@@ -177,6 +185,7 @@ export class McpConnectionManager {
     const pending = this.open(current, applyMcpPlaceholders(server, credential.values)).then(
       connection => {
         if (current.pending === pending) current.pending = undefined
+        this.scheduleIdleClose(key, current)
         return connection
       },
       err => {
@@ -190,12 +199,41 @@ export class McpConnectionManager {
     return pending
   }
 
+  /** Run one call on a connection; the connection is not closed for idleness while calls run. */
+  async track<T>(connection: McpConnection, call: () => Promise<T>): Promise<T> {
+    const key = slotKey(connection.server.name, connection.owner)
+    const slot = this.slots.get(key)
+    if (!slot || slot.connection !== connection) return call()
+    slot.activeCalls++
+    try {
+      return await call()
+    } finally {
+      slot.activeCalls--
+      if (this.slots.get(key) === slot) this.scheduleIdleClose(key, slot)
+    }
+  }
+
+  private scheduleIdleClose(key: string, slot: Slot): void {
+    if (slot.owner === MCP_GLOBAL_OWNER) return
+    if (slot.idleTimer) clearTimeout(slot.idleTimer)
+    const timer = setTimeout(() => {
+      if (slot.idleTimer !== timer) return
+      slot.idleTimer = undefined
+      if (slot.activeCalls > 0 || slot.pending) return
+      if (this.slots.get(key) !== slot) return
+      this.slots.delete(key)
+      this.closeSlot(slot).catch(err => this.options.logger?.warn?.(`[mcp] Closing idle "${slot.server.name}" failed: ${errorText(err)}`))
+    }, this.options.idleTimeoutMs ?? MCP_DEFAULT_IDLE_TIMEOUT_MS)
+    timer.unref?.()
+    slot.idleTimer = timer
+  }
+
   /**
    * Connect `server` once with the given placeholder values on a temporary connection
    * that is closed afterwards; saved servers and their connections are not touched.
    */
   async test(server: McpServerEntry, values: Record<string, string>, owner: McpCredentialOwner = MCP_GLOBAL_OWNER): Promise<McpTestResult> {
-    const slot: Slot = { server, owner, state: 'connecting', stderr: '' }
+    const slot: Slot = { server, owner, state: 'connecting', stderr: '', activeCalls: 0 }
     try {
       const connection = await this.openOnce(slot, applyMcpPlaceholders(server, values), false)
       const result: McpTestResult = { ok: true, tools: connection.tools, ...(connection.instructions ? { instructions: connection.instructions } : {}) }
@@ -300,6 +338,8 @@ export class McpConnectionManager {
 
   private async closeSlot(slot: Slot): Promise<void> {
     slot.closed = true
+    if (slot.idleTimer) clearTimeout(slot.idleTimer)
+    slot.idleTimer = undefined
     const connection = slot.connection ?? await slot.pending?.catch(() => undefined)
     slot.connection = undefined
     slot.state = 'disconnected'
