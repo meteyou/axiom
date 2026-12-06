@@ -4,7 +4,7 @@ With every request the agent receives a tool registry — the concrete list of f
 
 The list below is what the agent gets as tool definitions. There is no separate tool overview in the [system prompt](./system-prompt): usage hints live in each tool's description, so they can't drift from the actual tool set. When you toggle a tool off in the UI, it disappears from the registry.
 
-The tool list is built once per session, together with the system prompt. Toggling a tool, codemode or image generation applies from the next session — run `/new` to pick it up right away. See [System Prompt → Built once per session](./system-prompt#built-once-per-session).
+The tool list is built once per session, together with the system prompt. Toggling a tool or image generation applies from the next session — run `/new` to pick it up right away. See [System Prompt → Built once per session](./system-prompt#built-once-per-session).
 
 Tool names follow an `area_verb` pattern (`file_read`, `task_write`, `schedule_read`, …). Closely related operations are grouped into one tool with an `action` parameter — for example `task_write` with `action: "create" | "resume" | "stop"`. A call with a missing field gets a precise error back (*"schedule is required for action=create"*), so the agent can correct itself in the next step. See [Renamed tools](#renamed-tools) for the mapping from the old names.
 
@@ -159,9 +159,9 @@ Only the keys relevant to the chosen `provider` are read — the others are igno
 
 ### `codemode`
 
-Experimental, **off by default**. A script tool: the agent writes a JavaScript script that calls its own tools — in parallel, chained, filtered — and only the script's output reaches the model. It is registered separately for the interactive agent and for background task agents, and each cronjob can override the task-side switch (inherit / on / off). When active, the tool description tells the agent when a script pays off (batching, chaining, filtering) and when a single call should go direct.
+Always available to the chat agent and to background task agents (never to memory consolidation). A script tool: the agent writes a JavaScript script that calls its own tools — in parallel, chained, filtered — and only the script's output reaches the model. Each cronjob can switch it off (inherit / on / off). The tool description tells the agent when a script pays off (batching, chaining, filtering) and when a single call should go direct.
 
-**Where to configure:** [Settings → Agent → Codemode](../settings/agent#codemode-experimental) (interactive agent), [Settings → Tasks → Codemode](../settings/tasks#codemode-experimental) (background tasks) and the [per-cronjob three-way control](../web-ui/cronjobs#codemode). Full details — use cases, limits, the spill folder: [Codemode](./codemode).
+**Where to configure:** only the [per-cronjob three-way control](../web-ui/cronjobs#codemode). Full details — use cases, limits, the spill folder: [Codemode](./codemode).
 
 ## Renamed tools
 
@@ -191,4 +191,4 @@ Older versions used other names. Skills with old names in `allowed-tools` keep w
 - [Provider Management → Subscriber usage quota](../web-ui/providers#subscriber-usage-quota) — how the quota monitor polls providers behind the scenes.
 - [Skills](./skills) — how to extend the agent beyond the built-in tool list.
 - [Image Generation](./image-generation) — image models, the `image_generate` tool and its output files.
-- [Codemode](./codemode) — the experimental script tool that batches, chains and filters tool calls.
+- [Codemode](./codemode) — the script tool that batches, chains and filters tool calls.

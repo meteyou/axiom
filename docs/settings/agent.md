@@ -1,6 +1,6 @@
 # Agent
 
-Language preferences, active provider + model, reasoning level, the experimental codemode switch, and the user-editable rules the agent follows in every session.
+Language preferences, active provider + model, reasoning level, and the user-editable rules the agent follows in every session.
 
 **URL:** `/settings?tab=agent`
 
@@ -17,7 +17,7 @@ Each field offers **Use default (admin: …)**. On default, the user follows the
 
 The thinking-level button next to the chat input is available to everyone: it changes the user's own level, and the global level for admins. The same applies to `/model` and `/thinking` in the web chat and Telegram — see [Chat → Slash commands](../web-ui/chat#slash-commands). Regular users can also run `/model default` and `/thinking default` to go back to the default.
 
-The remaining settings on this page (rules, provider, codemode, uploads, resilience, …) and all other tabs are admin-only. Admin settings are the global defaults for everyone; admins have no personal layer.
+The remaining settings on this page (rules, provider, uploads, resilience, …) and all other tabs are admin-only. Admin settings are the global defaults for everyone; admins have no personal layer.
 
 ## Agent Rules
 
@@ -97,16 +97,6 @@ This only applies to the **interactive chat agent**. Background jobs (tasks, hea
 
 ```json
 { "thinkingLevel": "minimal" }
-```
-
-## Codemode (experimental)
-
-Adds the [codemode](../concepts/codemode) tool to the interactive chat agent on every channel (web UI and Telegram) — a JavaScript script that batches, chains and filters tool calls, so only the script's output reaches the model. **Off by default**, and the section is marked *Experimental* in the UI: the feature may change between releases, and script quality depends on the model. Applies from the next session (`/new`) — the tool list is fixed per session. No restart needed.
-
-Background task agents have their own switch in [Tasks → Codemode](./tasks#codemode-experimental).
-
-```json
-{ "codemode": { "mainAgent": true } }
 ```
 
 ## Upload retention
