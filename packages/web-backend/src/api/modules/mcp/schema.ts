@@ -167,3 +167,36 @@ export function parseSignInCompleteBody(body: unknown): ParseResult<{ loginId: s
   if (!redirectUrl) return { ok: false, error: 'redirectUrl is required' }
   return { ok: true, value: { loginId, redirectUrl } }
 }
+
+export interface McpImportBody {
+  entries: Record<string, unknown>
+  /** Names of existing servers the admin confirmed to replace. */
+  replace: string[]
+  dryRun: boolean
+}
+
+/** `{ snippet, replace?, dryRun? }`; the snippet is JSON text or an object with an `mcpServers` object. */
+export function parseMcpImportBody(body: unknown): ParseResult<McpImportBody> {
+  const b = toRecord(body)
+  let snippet = b.snippet
+  if (typeof snippet === 'string') {
+    try {
+      snippet = JSON.parse(snippet)
+    } catch (err) {
+      return { ok: false, error: `The snippet is not valid JSON: ${(err as Error).message}` }
+    }
+  }
+  const servers = (snippet && typeof snippet === 'object' && !Array.isArray(snippet))
+    ? (snippet as Record<string, unknown>).mcpServers
+    : undefined
+  if (!servers || typeof servers !== 'object' || Array.isArray(servers)) {
+    return { ok: false, error: 'The snippet must contain an "mcpServers" object, e.g. { "mcpServers": { "name": { "command": "..." } } }' }
+  }
+  if (b.replace !== undefined && (!Array.isArray(b.replace) || b.replace.some(name => typeof name !== 'string'))) {
+    return { ok: false, error: 'replace must be an array of server names' }
+  }
+  return {
+    ok: true,
+    value: { entries: servers as Record<string, unknown>, replace: (b.replace as string[] | undefined) ?? [], dryRun: b.dryRun === true },
+  }
+}

@@ -25,7 +25,8 @@ import {
 import type { McpConnectionManager, McpHttpServerEntry, McpOAuthAuthorization, McpServerEntry } from '@axiom/core'
 import { mapMcpServer } from './mapper.js'
 import type { McpServerView } from './mapper.js'
-import type { McpServerBody } from './schema.js'
+import { parseMcpServerBody } from './schema.js'
+import type { McpImportBody, McpServerBody } from './schema.js'
 
 export interface McpServiceOptions {
   connections?: McpConnectionManager
@@ -33,6 +34,17 @@ export interface McpServiceOptions {
 
 export const MCP_OAUTH_CALLBACK_PATH = '/api/mcp/oauth/callback'
 const SIGN_IN_TTL_MS = 15 * 60_000
+
+export type McpImportStatus = 'create' | 'replace' | 'exists' | 'invalid'
+
+export interface McpImportResult {
+  name: string
+  kind: 'stdio' | 'http' | null
+  /** In a dry run `create`/`replace` mean "would be"; otherwise the entry was written. */
+  status: McpImportStatus
+  error: string | null
+  placeholders: string[]
+}
 
 export class McpServerNotFoundError extends Error {
   constructor(name: string) {
@@ -155,6 +167,74 @@ export function createMcpService(options: McpServiceOptions = {}) {
       saveClientSecret(name, body)
       await connections().reload()
       return toView(find(name))
+    },
+
+    async importServers({ entries, replace, dryRun }: McpImportBody): Promise<McpImportResult[]> {
+      const results: McpImportResult[] = []
+      const namespaces = new Map<string, string>()
+      const written: McpServerBody[] = []
+      for (const [rawName, raw] of Object.entries(entries)) {
+        const invalid = (error: string, kind: McpImportResult['kind'] = null) =>
+          results.push({ name: rawName, kind, status: 'invalid', error, placeholders: [] })
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+          invalid('The entry must be an object')
+          continue
+        }
+        const rawEntry = raw as Record<string, unknown>
+        const parsed = parseMcpServerBody({ ...rawEntry, name: rawName })
+        if (!parsed.ok) {
+          invalid(parsed.error)
+          continue
+        }
+        const body = parsed.value
+        const { name, oauthClientSecret: _secret, ...input } = body
+        const namespace = name.replace(/-/g, '_')
+        const sibling = namespaces.get(namespace)
+        if (sibling !== undefined) {
+          invalid(`The name clashes with "${sibling}" in the snippet: names may not differ only in "-" and "_"`, body.kind ?? 'stdio')
+          continue
+        }
+        namespaces.set(namespace, name)
+
+        const { oauth: rawOAuth, ...rest } = rawEntry
+        const baseEntry: Record<string, unknown> = rawOAuth && typeof rawOAuth === 'object' && !Array.isArray(rawOAuth)
+          ? { ...rest, oauth: { ...rawOAuth as Record<string, unknown> } }
+          : rest
+        delete (baseEntry.oauth as Record<string, unknown> | undefined)?.clientSecret
+        const save = (previousName?: string) => saveMcpServer(name, input, { previousName, baseEntry, dryRun })
+        let status: McpImportStatus = 'create'
+        let entry: McpServerEntry
+        try {
+          try {
+            entry = save()
+          } catch (err) {
+            if (!(err instanceof McpServerConfigError) || err.code !== 'conflict') throw err
+            const exists = (() => {
+              try {
+                saveMcpServer(name, input, { previousName: name, baseEntry, dryRun: true })
+                return true
+              } catch {
+                return false
+              }
+            })()
+            if (!exists) throw err
+            if (!replace.includes(name)) {
+              results.push({ name, kind: body.kind ?? 'stdio', status: 'exists', error: `An MCP server named "${name}" already exists`, placeholders: [] })
+              continue
+            }
+            status = 'replace'
+            entry = save(name)
+          }
+        } catch (err) {
+          invalid((err as Error).message, body.kind ?? 'stdio')
+          continue
+        }
+        if (!dryRun) written.push(body)
+        results.push({ name, kind: entry.kind, status, error: null, placeholders: mcpServerPlaceholders(entry) })
+      }
+      for (const body of written) saveClientSecret(body.name, body)
+      if (written.length > 0) await connections().reload()
+      return results
     },
 
     async updateServer(previousName: string, body: McpServerBody): Promise<McpServerView> {

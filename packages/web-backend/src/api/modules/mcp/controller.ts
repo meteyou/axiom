@@ -1,7 +1,7 @@
 import type { Response } from 'express'
 import type { AuthenticatedRequest } from '../../../auth.js'
 import type { Request } from 'express'
-import { parseCredentialBody, parseEnabledBody, parseMcpServerBody, parseSignInCompleteBody } from './schema.js'
+import { parseCredentialBody, parseMcpImportBody, parseEnabledBody, parseMcpServerBody, parseSignInCompleteBody } from './schema.js'
 import { McpServerConfigError, McpServerNotFoundError, McpSignInError, McpSignInNotFoundError } from './service.js'
 import type { McpService } from './service.js'
 
@@ -65,6 +65,19 @@ export function createMcpController(service: McpService) {
         res.status(201).json({ server: await service.createServer(parsed.value) })
       } catch (err) {
         handleError(res, err, 'Failed to create MCP server')
+      }
+    },
+
+    async importServers(req: AuthenticatedRequest, res: Response): Promise<void> {
+      const parsed = parseMcpImportBody(req.body)
+      if (!parsed.ok) {
+        res.status(400).json({ error: parsed.error })
+        return
+      }
+      try {
+        res.json({ results: await service.importServers(parsed.value) })
+      } catch (err) {
+        handleError(res, err, 'Failed to import MCP servers')
       }
     },
 
