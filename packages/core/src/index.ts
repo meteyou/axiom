@@ -387,8 +387,17 @@ export type {
   ScriptToolSource,
 } from './codemode-tool.js'
 export type { ToolNamespace } from './tool-search.js'
-export { MCP_CONFIG_FILE, getMcpConfigPath, loadMcpServers, parseMcpServers } from './mcp-config.js'
-export type { McpServerEntry, McpStdioServerEntry } from './mcp-config.js'
+export {
+  MCP_CONFIG_FILE,
+  McpServerConfigError,
+  deleteMcpServer,
+  getMcpConfigPath,
+  loadMcpServers,
+  parseMcpServers,
+  saveMcpStdioServer,
+  setMcpServerEnabled,
+} from './mcp-config.js'
+export type { McpServerEntry, McpStdioServerEntry, McpStdioServerInput } from './mcp-config.js'
 export {
   MCP_GLOBAL_OWNER,
   McpConnectionManager,

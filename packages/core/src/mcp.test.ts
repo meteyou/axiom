@@ -10,7 +10,7 @@ import type { JsonRpcMessage } from '@earendil-works/pi-mcp'
 import { Type } from 'typebox'
 import { buildCodemodeDescription, createCodemodeTool, createNestedCallLogObserver } from './codemode-tool.js'
 import { McpConnectionManager } from './mcp-connection-manager.js'
-import { loadMcpServers, parseMcpServers } from './mcp-config.js'
+import { deleteMcpServer, loadMcpServers, parseMcpServers, saveMcpStdioServer, setMcpServerEnabled } from './mcp-config.js'
 import type { McpServerEntry } from './mcp-config.js'
 import { createMcpScriptToolSource } from './mcp-tools.js'
 import { initDatabase } from './database.js'
@@ -129,6 +129,25 @@ describe('MCP config store', () => {
     expect(loadMcpServers({ configDir: dir })).toEqual([])
     fs.writeFileSync(path.join(dir, 'mcp-servers.json'), JSON.stringify({ mcpServers: { a: { command: 'x' } } }))
     expect(loadMcpServers({ configDir: dir }).map(e => e.name)).toEqual(['a'])
+    fs.rmSync(dir, { recursive: true, force: true })
+  })
+
+  it('writes one server and keeps other entries and unknown fields', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'axiom-mcp-'))
+    const file = path.join(dir, 'mcp-servers.json')
+    fs.writeFileSync(file, JSON.stringify({ custom: 1, mcpServers: { a: { command: 'x', note: 'keep' }, b: { command: 'y', extra: true } } }))
+    const input = { command: 'z', args: ['--v'], env: { K: 'v' }, enabled: true }
+    saveMcpStdioServer('a-2', input, { previousName: 'a', configDir: dir })
+    setMcpServerEnabled('b', false, { configDir: dir })
+    let raw = JSON.parse(fs.readFileSync(file, 'utf-8'))
+    expect(raw.custom).toBe(1)
+    expect(raw.mcpServers).toEqual({ 'a-2': { command: 'z', note: 'keep', args: ['--v'], env: { K: 'v' }, enabled: true }, b: { command: 'y', extra: true, enabled: false } })
+    expect(() => saveMcpStdioServer('a_2', input, { configDir: dir })).toThrow(/only in "-" and "_"/)
+    expect(() => saveMcpStdioServer('bad name', input, { configDir: dir })).toThrow(/invalid server name/)
+    deleteMcpServer('a-2', { configDir: dir })
+    raw = JSON.parse(fs.readFileSync(file, 'utf-8'))
+    expect(Object.keys(raw.mcpServers)).toEqual(['b'])
+    expect(() => deleteMcpServer('a2', { configDir: dir })).toThrow(/not found/)
     fs.rmSync(dir, { recursive: true, force: true })
   })
 })
@@ -289,6 +308,24 @@ describe('MCP in codemode', () => {
     await manager.close()
     expect(manager.getConnectionInfo('github').state).toBe('disconnected')
     await expect(manager.connect('github')).rejects.toThrow(/shutting down/)
+  })
+
+  it('reload closes removed, disabled and changed servers and keeps unchanged ones', async () => {
+    await manager.connect('github')
+    await manager.connect('my-notes')
+    const listener = vi.fn()
+    manager.onToolsChanged(listener)
+    servers = [stdio('github', { description: 'GitHub issues' }), stdio('my-notes', { enabled: false })]
+    await manager.reload()
+    expect(listener).toHaveBeenCalled()
+    expect(manager.getConnectionInfo('github').state).toBe('connected')
+    expect(fakes.github!.connections).toBe(1)
+    expect(manager.getConnectionInfo('my-notes').state).toBe('disconnected')
+    await expect(manager.connect('my-notes')).rejects.toThrow(/disabled/)
+    servers = [stdio('github', { args: ['--new'] })]
+    await manager.reload()
+    await manager.connect('github')
+    expect(fakes.github!.connections).toBe(2)
   })
 
   it('logs nested MCP calls with the parent call and size-limited text output', async () => {
