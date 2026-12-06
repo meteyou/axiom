@@ -38,6 +38,8 @@ import {
   createCodemodeTool,
   createNestedCallLogObserver,
 } from './codemode-tool.js'
+import { getMcpConnectionManager } from './mcp-connection-manager.js'
+import { createMcpScriptToolSource } from './mcp-tools.js'
 import type { CodemodeNestedCallSnapshot } from './codemode-tool.js'
 import type { QuotaServiceLike } from './quota-tool.js'
 import { loadSecretsDecrypted } from './secrets-config.js'
@@ -784,6 +786,7 @@ class PiAgentRuntime implements AgentRuntimeBoundary, AgentRuntimePiAgentAccess 
         afterToolCall: this.imageHook,
       },
       observer: createNestedCallLogObserver(this.db, () => this.agent.sessionId),
+      scriptTools: createMcpScriptToolSource(getMcpConnectionManager()),
     })
   }
 

@@ -27,6 +27,8 @@ import {
   createNestedCallLogObserver,
   pruneCodemodeSpillFolder,
 } from './codemode-tool.js'
+import { getMcpConnectionManager } from './mcp-connection-manager.js'
+import { createMcpScriptToolSource } from './mcp-tools.js'
 import type { CodemodeNestedCallEnd, CodemodeNestedCallSnapshot } from './codemode-tool.js'
 import {
   ToolCallTracker,
@@ -507,6 +509,7 @@ export class TaskRunner {
                 afterToolCall: imageHook,
               },
               advertisedTools: effectiveTools,
+              scriptTools: createMcpScriptToolSource(getMcpConnectionManager()),
               observer: {
                 onCallStart: info => {
                   // Nested calls get the same treatment as direct calls: the

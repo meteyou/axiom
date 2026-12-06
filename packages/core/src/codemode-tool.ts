@@ -42,6 +42,14 @@ import type { ToolNamespace } from './tool-search.js'
 /** An agent tool that may belong to a namespace (for example one MCP server). */
 export type NamespacedAgentTool = AgentTool & { namespace?: ToolNamespace }
 
+/**
+ * Script-only tools (MCP): callable from scripts, never declared to the model and
+ * never listed in the codemode description. Resolved per script from its source.
+ */
+export interface ScriptToolSource {
+  resolve(source: string, signal?: AbortSignal): Promise<NamespacedAgentTool[]>
+}
+
 export const CODEMODE_TOOL_NAME = 'codemode'
 
 export const CODEMODE_MEMORY_LIMIT_BYTES = 256 * 1024 * 1024
@@ -134,6 +142,7 @@ export interface CodemodeToolOptions {
    * Defaults to `owner.getTools()` at creation time.
    */
   advertisedTools?: AgentTool[]
+  scriptTools?: ScriptToolSource
 }
 
 /**
@@ -207,9 +216,18 @@ export function createCodemodeTool(options: CodemodeToolOptions): AgentTool {
         },
       }
 
-      const callable = options.owner.getTools().filter(tool => tool.name !== CODEMODE_TOOL_NAME)
+      const declared = options.owner.getTools().filter(tool => tool.name !== CODEMODE_TOOL_NAME)
+      let scriptOnly: NamespacedAgentTool[] = []
+      try {
+        const declaredNames = new Set(declared.map(tool => tool.name))
+        scriptOnly = (await options.scriptTools?.resolve(parsed.code, signal) ?? [])
+          .filter(tool => !declaredNames.has(tool.name))
+      } catch (err) {
+        console.warn('[codemode] script-only tools unavailable:', err)
+      }
+      const callable = [...declared, ...scriptOnly]
       const sandbox = new CodemodeSandbox({
-        tools: callable.map(tool => buildSandboxTool(tool, toolCallId, calls, options, observer, collectUploads)),
+        tools: callable.map(tool => buildSandboxTool(tool, toolCallId, calls, options, observer, collectUploads, scriptOnly)),
         globals: createDiscoveryGlobals(callable),
         timeoutMs,
         memoryLimitBytes: CODEMODE_MEMORY_LIMIT_BYTES,
@@ -390,6 +408,7 @@ function buildSandboxTool(
   options: CodemodeToolOptions,
   observer: CodemodeNestedCallObserver,
   collectUploads: (toolResult: unknown) => void,
+  scriptOnly: AgentTool[],
 ): PiCodemodeTool {
   let counter = 0
   return {
@@ -407,7 +426,7 @@ function buildSandboxTool(
       const startedAt = performance.now()
       let outcome: AgentToolCallOutcome
       try {
-        const tools = owner.getTools().filter(t => t.name !== CODEMODE_TOOL_NAME)
+        const tools = [...owner.getTools().filter(t => t.name !== CODEMODE_TOOL_NAME), ...scriptOnly]
         outcome = await runToolCall(
           { type: 'toolCall', id, name: tool.name, arguments: (args ?? {}) as JsonObject },
           {
