@@ -7,6 +7,7 @@ import {
   createScopedTools,
   getBootstrapAdminId,
   getMcpConnectionManager,
+  useMcpUserCredentialStores,
   migrateLegacyUserProfiles,
   migrateLegacyVoiceSettings,
   resolveUserPaths,
@@ -400,6 +401,7 @@ export async function createRuntimeComposition(options: RuntimeCompositionOption
   }
   migrateLegacyVoiceSettings(logger)
 
+  useMcpUserCredentialStores(db)
   const mcpConnections = getMcpConnectionManager()
   mcpConnections.warmUp()
 

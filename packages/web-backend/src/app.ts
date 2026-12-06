@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 import fs from 'node:fs'
 import express from 'express'
 import type { Database } from '@axiom/core'
+import { useMcpUserCredentialStores } from '@axiom/core'
 import type { AgentCore, McpConnectionManager } from '@axiom/core'
 import { createAuthRouter } from './routes/auth.js'
 import { createChatRouter } from './routes/chat.js'
@@ -206,6 +207,7 @@ export function createApp(options?: AppOptions): express.Express {
       onAccountsChanged: () => options.onActiveProviderChanged?.(),
     }))
     app.use('/api/secrets', createSecretsRouter({ db: options.db }))
+    useMcpUserCredentialStores(options.db)
     app.use('/api/mcp', createMcpRouter({ connections: options.mcpConnections }))
     app.use('/api/tts', createTtsRouter(options.db))
     app.use('/api/stt', createSttRouter(options.db))

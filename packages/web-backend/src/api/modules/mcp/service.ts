@@ -22,10 +22,15 @@ import {
   saveMcpServer,
   setMcpPlaceholderValues,
   setMcpServerEnabled,
+  mcpCallerFor,
+  mcpCredentialMode,
+  mcpUserCredentialStoreOptions,
+  resolveMcpCredential,
 } from '@axiom/core'
+import type { UserScope } from '@axiom/core'
 import type { McpConnectionManager, McpHttpServerEntry, McpOAuthAuthorization, McpServerEntry } from '@axiom/core'
-import { mapMcpServer, mapMcpTool } from './mapper.js'
-import type { McpServerView } from './mapper.js'
+import { mapMcpServer, mapMcpTool, mapMcpUserServer } from './mapper.js'
+import type { McpCredentialSource, McpServerView, McpUserServerView } from './mapper.js'
 import { parseMcpServerBody } from './schema.js'
 import type { McpImportBody, McpServerBody, McpTestBody } from './schema.js'
 
@@ -54,6 +59,12 @@ export class McpServerNotFoundError extends Error {
 }
 
 export class McpSignInError extends Error {}
+
+export class McpOwnCredentialRefusedError extends Error {
+  constructor(name: string) {
+    super(`MCP server "${name}" uses one credential for everyone; users cannot set their own`)
+  }
+}
 
 export class McpSignInNotFoundError extends Error {
   constructor() {
@@ -118,6 +129,25 @@ export function createMcpService(options: McpServiceOptions = {}) {
     return mapMcpServer(server, connections().getConnectionInfo(server.name, MCP_GLOBAL_OWNER), getMcpPlaceholderStatus(server), oauth)
   }
 
+  function acceptsOwnCredential(server: McpServerEntry): boolean {
+    return mcpCredentialMode(server) === 'per_user' && mcpServerPlaceholders(server).length > 0
+  }
+
+  function toUserView(server: McpServerEntry, user: UserScope): McpUserServerView {
+    const caller = mcpCallerFor(user)
+    const own = acceptsOwnCredential(server)
+    const resolved = resolveMcpCredential(server, caller)
+    const source: McpCredentialSource = !resolved.complete ? 'none' : resolved.owner === caller ? 'own' : 'shared'
+    const placeholders = own ? getMcpPlaceholderStatus(server, mcpUserCredentialStoreOptions(user.paths)) : []
+    return mapMcpUserServer(server, connections().getConnectionInfo(server.name, caller), placeholders, source)
+  }
+
+  function findVisible(name: string): McpServerEntry {
+    const server = find(name)
+    if (!server.enabled) throw new McpServerNotFoundError(name)
+    return server
+  }
+
   function findOAuthServer(name: string): McpHttpServerEntry {
     const server = find(name)
     if (!mcpServerUsesOAuth(server)) {
@@ -158,6 +188,29 @@ export function createMcpService(options: McpServiceOptions = {}) {
   }
 
   return {
+    listUserServers(user: UserScope): McpUserServerView[] {
+      return connections().getEnabledServers().map(server => toUserView(server, user))
+    },
+
+    async setUserCredentials(user: UserScope, name: string, values: Record<string, string | null>): Promise<McpUserServerView> {
+      const server = findVisible(name)
+      if (!acceptsOwnCredential(server)) throw new McpOwnCredentialRefusedError(name)
+      const known = new Set(mcpServerPlaceholders(server))
+      const unknown = Object.keys(values).find(key => !known.has(key))
+      if (unknown) throw new McpServerConfigError(`Server "${name}" has no placeholder \${${unknown}}`, 'invalid')
+      setMcpPlaceholderValues(name, values, mcpUserCredentialStoreOptions(user.paths))
+      await connections().reload()
+      return toUserView(findVisible(name), user)
+    },
+
+    async clearUserCredentials(user: UserScope, name: string): Promise<McpUserServerView> {
+      const server = findVisible(name)
+      if (!acceptsOwnCredential(server)) throw new McpOwnCredentialRefusedError(name)
+      deleteMcpCredentials(name, mcpUserCredentialStoreOptions(user.paths))
+      await connections().reload()
+      return toUserView(findVisible(name), user)
+    },
+
     listServers(): McpServerView[] {
       return connections().getServers().map(toView)
     },

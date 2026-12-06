@@ -1,4 +1,4 @@
-import { isMcpToolHidden } from '@axiom/core'
+import { isMcpToolHidden, mcpCredentialMode } from '@axiom/core'
 import type { McpConnectionInfo, McpPlaceholderStatus, McpServerEntry } from '@axiom/core'
 
 type McpTool = McpConnectionInfo['tools'][number]
@@ -26,6 +26,7 @@ export function mapMcpServer(
     ...transport,
     enabled: server.enabled,
     description: server.description ?? null,
+    credentialMode: mcpCredentialMode(server),
     placeholders,
     oauth,
     state: info.state,
@@ -56,3 +57,27 @@ export function mapMcpTool(tool: McpTool, hiddenTools: string[] | undefined) {
 }
 
 export type McpServerView = ReturnType<typeof mapMcpServer>
+
+export type McpCredentialSource = 'own' | 'shared' | 'none'
+
+/** A server as one user sees it; `placeholders` are only the user's own values, never the shared ones. */
+export function mapMcpUserServer(
+  server: McpServerEntry,
+  info: McpConnectionInfo,
+  placeholders: McpPlaceholderStatus[],
+  credentialSource: McpCredentialSource,
+) {
+  return {
+    name: server.name,
+    kind: server.kind,
+    description: server.description ?? null,
+    credentialMode: mcpCredentialMode(server),
+    credentialSource,
+    placeholders,
+    state: info.state,
+    error: info.error ? info.error.slice(0, MAX_ERROR_LENGTH) : null,
+    toolCount: info.tools.filter(tool => !isMcpToolHidden(server.hiddenTools, tool.name)).length,
+  }
+}
+
+export type McpUserServerView = ReturnType<typeof mapMcpUserServer>
