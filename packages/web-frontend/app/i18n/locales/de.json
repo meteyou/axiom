@@ -1617,7 +1617,8 @@
       "disconnected": "Getrennt",
       "failed": "Fehlgeschlagen",
       "disabled": "Deaktiviert",
-      "needs_credential": "Zugangsdaten fehlen"
+      "needs_credential": "Zugangsdaten fehlen",
+      "needs_sign_in": "Anmeldung erforderlich"
     },
     "form": {
       "description": "Ein stdio-Server ist ein lokales Programm, das Axiom mit dem angegebenen Befehl startet und als Benutzer des Axiom-Dienstes ausführt. Ein HTTP-Server ist ein entfernter Dienst, der per URL erreicht wird.",
@@ -1655,12 +1656,33 @@
       "credentials": "Zugangsdaten",
       "credentialsHelp": "Ein Wert pro Platzhalter. Werte werden verschlüsselt gespeichert und nie wieder angezeigt; lass ein Feld leer, um den aktuellen Wert zu behalten.",
       "credentialNotSet": "Nicht gesetzt",
-      "clearCredential": "Wert löschen"
+      "clearCredential": "Wert löschen",
+      "oauth": "OAuth-Client",
+      "oauthHelp": "Server ohne Authorization-Header melden sich per OAuth an. Axiom registriert sich automatisch als „Axiom“; trage nur für Dienste, die das nicht erlauben, einen Client ein.",
+      "oauthClientId": "Client-ID (optional)",
+      "oauthClientSecret": "Client-Secret",
+      "oauthClientSecretOptional": "Optional",
+      "oauthScope": "Scope (optional)",
+      "oauthScopePlaceholder": "Scopes, durch Leerzeichen getrennt"
     },
     "createSuccess": "Server hinzugefügt.",
     "updateSuccess": "Server aktualisiert.",
     "deleteSuccess": "Server gelöscht.",
     "deleteTitle": "MCP-Server löschen",
-    "deleteConfirm": "MCP-Server „{name}“ löschen? Die Verbindung wird geschlossen und seine Tools sind nicht mehr verfügbar."
+    "deleteConfirm": "MCP-Server „{name}“ löschen? Die Verbindung wird geschlossen und seine Tools sind nicht mehr verfügbar.",
+    "signIn": {
+      "action": "Anmelden",
+      "again": "Erneut anmelden",
+      "signOut": "Abmelden",
+      "title": "Bei {name} anmelden",
+      "description": "Anmeldung für die gesamte Instanz. Alle Benutzer ohne eigene Anmeldung verwenden diese Verbindung.",
+      "open": "Anmeldeseite öffnen",
+      "waiting": "Warte auf den Abschluss der Anmeldung im anderen Tab…",
+      "pasteLabel": "Weitergeleitete URL",
+      "pasteHelp": "Nach der Anmeldung öffnet der Browser eine Adresse, die nicht lädt. Kopiere die vollständige URL aus der Adressleiste und füge sie hier ein.",
+      "complete": "Anmeldung abschließen",
+      "success": "Angemeldet.",
+      "signedOut": "Abgemeldet."
+    }
   }
 }
