@@ -182,6 +182,63 @@
           </div>
         </div>
 
+        <div class="flex flex-col gap-1.5">
+          <Label for="mcp-timeout">{{ $t('mcp.form.timeout') }}</Label>
+          <Input id="mcp-timeout" v-model="form.timeout" type="number" min="1" step="1" class="w-32" placeholder="60" />
+          <p class="text-xs text-muted-foreground">{{ $t('mcp.form.timeoutHelp') }}</p>
+        </div>
+
+        <div class="flex flex-col gap-1.5">
+          <Label for="mcp-hidden-tools">{{ $t('mcp.form.hiddenTools') }}</Label>
+          <textarea
+            id="mcp-hidden-tools"
+            v-model="form.hiddenTools"
+            rows="2"
+            spellcheck="false"
+            class="flex w-full rounded-md border border-input bg-background px-3 py-2 font-mono text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            placeholder="delete_*"
+          />
+          <p class="text-xs text-muted-foreground">{{ $t('mcp.form.hiddenToolsHelp') }}</p>
+        </div>
+
+        <div v-if="diagnostics" class="flex flex-col gap-2 rounded-lg border border-destructive/40 bg-destructive/5 p-3">
+          <Label>{{ $t('mcp.form.diagnostics') }}</Label>
+          <p class="whitespace-pre-wrap break-words text-xs text-destructive">{{ diagnostics.error }}</p>
+          <template v-if="diagnostics.stderrTail">
+            <Label class="text-xs">{{ $t('mcp.form.stderr') }}</Label>
+            <pre class="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted p-2 font-mono text-xs">{{ diagnostics.stderrTail }}</pre>
+          </template>
+        </div>
+
+        <div class="flex flex-col gap-2">
+          <div>
+            <Label>{{ $t('mcp.form.tools') }}</Label>
+            <p class="text-xs text-muted-foreground">{{ tools.length ? $t('mcp.form.toolsHelp') : $t('mcp.form.noTools') }}</p>
+          </div>
+          <ul v-if="tools.length" class="flex max-h-72 flex-col divide-y divide-border overflow-y-auto rounded-lg border border-border">
+            <li v-for="tool in tools" :key="tool.name" class="flex items-start justify-between gap-3 p-2.5">
+              <div class="min-w-0" :class="{ 'opacity-50': isToolHidden(hiddenList, tool.name) }">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="font-mono text-sm">{{ tool.name }}</span>
+                  <Badge
+                    v-for="flag in toolFlags(tool)"
+                    :key="flag"
+                    :variant="flag === 'destructive' ? 'destructive' : 'muted'"
+                  >
+                    {{ $t(`mcp.form.annotations.${flag}`) }}
+                  </Badge>
+                </div>
+                <p v-if="tool.description" class="mt-0.5 line-clamp-3 text-xs text-muted-foreground">{{ tool.description }}</p>
+              </div>
+              <Switch
+                :checked="!isToolHidden(hiddenList, tool.name)"
+                :aria-label="`${$t('mcp.form.toolVisible')}: ${tool.name}`"
+                @update:checked="(val: boolean) => toggleTool(tool.name, val)"
+              />
+            </li>
+          </ul>
+        </div>
+
         <div class="flex items-center justify-between gap-4">
           <div>
             <Label>{{ $t('mcp.form.enabled') }}</Label>
@@ -190,7 +247,21 @@
           <Switch :checked="form.enabled" @update:checked="(val: boolean) => (form.enabled = val)" />
         </div>
 
+        <Alert v-if="testResult" :variant="testResult.ok ? 'success' : 'destructive'">
+          <AlertDescription class="whitespace-pre-wrap break-words">
+            {{ testResult.ok ? $t('mcp.form.testSuccess', { count: testResult.toolCount }) : $t('mcp.form.testFailed', { error: testResult.error }) }}
+          </AlertDescription>
+        </Alert>
+
         <DialogFooter>
+          <Button type="button" variant="outline" class="sm:mr-auto" :disabled="testing" @click="handleTest">
+            <span
+              v-if="testing"
+              class="mr-1 h-4 w-4 animate-spin rounded-full border-2 border-foreground/30 border-t-foreground"
+              aria-hidden="true"
+            />
+            {{ testing ? $t('mcp.form.testing') : $t('mcp.form.test') }}
+          </Button>
           <Button type="button" variant="outline" @click="emit('close')">
             {{ $t('common.cancel') }}
           </Button>
@@ -209,7 +280,9 @@
 </template>
 
 <script setup lang="ts">
-import type { McpCredentialValues, McpServer, McpServerPayload } from '~/api/mcp'
+import type { McpCredentialValues, McpServer, McpServerPayload, McpTestResult, McpToolView } from '~/api/mcp'
+import { useMcpApi } from '~/api/mcp'
+import { isToolHidden, setToolHidden } from '../utils/hiddenTools'
 
 const props = defineProps<{
   open: boolean
@@ -239,7 +312,30 @@ const form = reactive({
   oauthClientId: '',
   oauthClientSecret: '',
   oauthScope: '',
+  timeout: '' as string | number,
+  hiddenTools: '',
 })
+const mcpApi = useMcpApi()
+const testing = ref(false)
+const testResult = ref<McpTestResult | null>(null)
+
+const hiddenList = computed(() => form.hiddenTools.split('\n').map(line => line.trim()).filter(Boolean))
+const tools = computed<McpToolView[]>(() => (testResult.value?.ok ? testResult.value.tools : null) ?? (props.mode === 'edit' ? props.server?.tools ?? [] : []))
+const diagnostics = computed(() => {
+  if (testResult.value) return testResult.value.ok ? null : testResult.value
+  const server = props.mode === 'edit' ? props.server : null
+  return server?.enabled && server.state === 'failed' && server.error ? { error: server.error, stderrTail: server.stderrTail } : null
+})
+
+const ANNOTATION_FLAGS = ['readOnly', 'destructive', 'idempotent', 'openWorld'] as const
+
+function toolFlags(tool: McpToolView) {
+  return ANNOTATION_FLAGS.filter(flag => tool.annotations[flag] === true)
+}
+
+function toggleTool(name: string, visible: boolean) {
+  form.hiddenTools = setToolHidden(hiddenList.value, name, !visible).join('\n')
+}
 const secretCleared = ref(false)
 
 const usesOAuth = computed(() => !form.headers.some(row => row.key.trim().toLowerCase() === 'authorization'))
@@ -290,6 +386,9 @@ watch(() => [props.open, props.server] as const, ([isOpen, server]) => {
   form.oauthClientId = source?.oauth?.clientId ?? ''
   form.oauthScope = source?.oauth?.scope ?? ''
   form.oauthClientSecret = ''
+  form.timeout = source?.timeout ?? ''
+  form.hiddenTools = source?.hiddenTools.join('\n') ?? ''
+  testResult.value = null
   secretCleared.value = false
   for (const key of Object.keys(credentialInputs)) delete credentialInputs[key]
   clearedCredentials.clear()
@@ -316,9 +415,16 @@ function oauthPayload() {
   }
 }
 
-function handleSubmit() {
-  const base = { name: form.name.trim(), enabled: form.enabled, description: form.description.trim() }
-  const payload: McpServerPayload = form.kind === 'http'
+function buildPayload(): McpServerPayload {
+  const timeout = Number(form.timeout)
+  const base = {
+    name: form.name.trim(),
+    enabled: form.enabled,
+    description: form.description.trim(),
+    timeout: form.timeout !== '' && timeout > 0 ? timeout : null,
+    hiddenTools: hiddenList.value,
+  }
+  return form.kind === 'http'
     ? { ...base, kind: 'http', url: form.url.trim(), headers: toRecord(form.headers), oauth: oauthPayload() }
     : {
         ...base,
@@ -328,12 +434,38 @@ function handleSubmit() {
         env: toRecord(form.env),
         ...(form.cwd.trim() ? { cwd: form.cwd.trim() } : {}),
       }
+}
+
+function buildCredentials(): McpCredentialValues {
   const credentials: McpCredentialValues = {}
   for (const name of placeholders.value) {
     const value = credentialInputs[name]
     if (value) credentials[name] = value
     else if (clearedCredentials.has(name)) credentials[name] = null
   }
-  emit('submit', payload, credentials)
+  return credentials
+}
+
+function firstLine(text: string): string {
+  return (text.split('\n').map(line => line.trim()).find(Boolean) ?? '').slice(0, 250)
+}
+
+async function handleTest() {
+  testing.value = true
+  testResult.value = null
+  try {
+    const previousName = props.mode === 'edit' ? props.server?.name : undefined
+    const result = await mcpApi.testServer(buildPayload(), buildCredentials(), previousName)
+    testResult.value = result
+    if (result.ok && result.instructions && !form.description.trim()) form.description = firstLine(result.instructions)
+  } catch (err) {
+    testResult.value = { ok: false, error: (err as Error).message, stderrTail: null }
+  } finally {
+    testing.value = false
+  }
+}
+
+function handleSubmit() {
+  emit('submit', buildPayload(), buildCredentials())
 }
 </script>
