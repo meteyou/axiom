@@ -27,7 +27,7 @@ import {
   createNestedCallLogObserver,
   pruneCodemodeSpillFolder,
 } from './codemode-tool.js'
-import { getMcpConnectionManager } from './mcp-connection-manager.js'
+import { getMcpConnectionManager, mcpCallerFor } from './mcp-connection-manager.js'
 import { createMcpScriptToolSource } from './mcp-tools.js'
 import { listMcpServersForPrompt } from './mcp-prompt-section.js'
 import type { CodemodeNestedCallEnd, CodemodeNestedCallSnapshot } from './codemode-tool.js'
@@ -473,7 +473,7 @@ export class TaskRunner {
           multiUser: isMultiUser(this.db),
           memoryDir: this.options.memoryDir,
           restrictedToMemory: isConsolidation,
-          mcpServers: codemodeEnabled ? listMcpServersForPrompt() : undefined,
+          mcpServers: codemodeEnabled ? listMcpServersForPrompt(mcpCallerFor(scope)) : undefined,
         })
 
       // Inject attached-skills block (before the base prompt) so skill rules are
@@ -512,7 +512,7 @@ export class TaskRunner {
                 afterToolCall: imageHook,
               },
               advertisedTools: effectiveTools,
-              scriptTools: createMcpScriptToolSource(getMcpConnectionManager()),
+              scriptTools: createMcpScriptToolSource(getMcpConnectionManager(), () => mcpCallerFor(scope)),
               observer: {
                 onCallStart: info => {
                   // Nested calls get the same treatment as direct calls: the

@@ -38,7 +38,7 @@ import {
   createCodemodeTool,
   createNestedCallLogObserver,
 } from './codemode-tool.js'
-import { getMcpConnectionManager } from './mcp-connection-manager.js'
+import { getMcpConnectionManager, mcpCallerFor } from './mcp-connection-manager.js'
 import { createMcpScriptToolSource } from './mcp-tools.js'
 import { listMcpServersForPrompt } from './mcp-prompt-section.js'
 import type { CodemodeNestedCallSnapshot } from './codemode-tool.js'
@@ -787,7 +787,7 @@ class PiAgentRuntime implements AgentRuntimeBoundary, AgentRuntimePiAgentAccess 
         afterToolCall: this.imageHook,
       },
       observer: createNestedCallLogObserver(this.db, () => this.agent.sessionId),
-      scriptTools: createMcpScriptToolSource(getMcpConnectionManager()),
+      scriptTools: createMcpScriptToolSource(getMcpConnectionManager(), () => mcpCallerFor(this.user)),
     })
   }
 
@@ -995,7 +995,7 @@ class PiAgentRuntime implements AgentRuntimeBoundary, AgentRuntimePiAgentAccess 
       availableProviders,
       availableImageModels,
       defaultTaskThinkingLevel: readBackgroundThinkingLevelFromConfig() ?? 'off',
-      mcpServers: activeTools.has(CODEMODE_TOOL_NAME) ? listMcpServersForPrompt() : undefined,
+      mcpServers: activeTools.has(CODEMODE_TOOL_NAME) ? listMcpServersForPrompt(mcpCallerFor(this.user)) : undefined,
     })
   }
 

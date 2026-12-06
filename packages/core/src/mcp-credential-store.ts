@@ -2,16 +2,38 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { getConfigDir } from './config.js'
 import { decrypt, encrypt, maskApiKey } from './encryption.js'
-import { mcpServerPlaceholders } from './mcp-config.js'
+import { mcpCredentialMode, mcpServerPlaceholders, mcpServerUsesOAuth } from './mcp-config.js'
 import type { McpServerEntry } from './mcp-config.js'
 
 // Kept apart from secrets.json on purpose: general secrets are injected into every
 // shell environment, MCP credentials must never be.
 export const MCP_CREDENTIALS_FILE = 'mcp-credentials.json'
+/** The bootstrap admin has no personal folder; their own credentials sit next to the global ones in a separate file. */
+export const MCP_OWN_CREDENTIALS_FILE = 'mcp-credentials.own.json'
+export const MCP_GLOBAL_CREDENTIAL_OWNER = 'global'
+export const MCP_SETTINGS_TAB_HINT = 'Settings → MCP'
 
 export interface McpCredentialStoreOptions {
   /** Directory of the credential owner; the config directory for `global`. */
   dir?: string
+  fileName?: string
+}
+
+type OwnerStoreLookup = (owner: string) => McpCredentialStoreOptions | null
+let ownerStoreLookup: OwnerStoreLookup = () => null
+
+/** Maps a user id to that user's credential store; registered once the database is open. */
+export function setMcpOwnerStoreLookup(lookup: OwnerStoreLookup | null): void {
+  ownerStoreLookup = lookup ?? (() => null)
+}
+
+export function mcpUserCredentialStoreOptions(paths: { userDir: string | null }): McpCredentialStoreOptions {
+  return paths.userDir ? { dir: paths.userDir } : { fileName: MCP_OWN_CREDENTIALS_FILE }
+}
+
+/** Store of a credential owner, or null for an unknown user. */
+export function mcpCredentialStoreForOwner(owner: string): McpCredentialStoreOptions | null {
+  return owner === MCP_GLOBAL_CREDENTIAL_OWNER ? {} : ownerStoreLookup(owner)
 }
 
 interface ServerCredentials {
@@ -33,14 +55,15 @@ export interface McpPlaceholderStatus {
 }
 
 export interface McpResolvedCredential {
-  owner: 'global'
+  /** `global` or the user id whose credential applies. */
+  owner: string
   complete: boolean
   missing: string[]
   values: Record<string, string>
 }
 
 function credentialsPath(options: McpCredentialStoreOptions): string {
-  return path.join(options.dir ?? getConfigDir(), MCP_CREDENTIALS_FILE)
+  return path.join(options.dir ?? getConfigDir(), options.fileName ?? MCP_CREDENTIALS_FILE)
 }
 
 function readFile(options: McpCredentialStoreOptions): CredentialsFile {
@@ -157,15 +180,35 @@ export function getMcpPlaceholderStatus(server: McpServerEntry, options: McpCred
   })
 }
 
-/** Which credential applies to a server. Every server is `shared` for now, so the owner is always `global`. */
-export function resolveMcpCredential(server: McpServerEntry, options: McpCredentialStoreOptions = {}): McpResolvedCredential {
-  const placeholders = mcpServerPlaceholders(server)
-  const stored = placeholders.length > 0 ? loadMcpPlaceholderValues(server.name, options) : {}
+function collect(placeholders: string[], stored: Record<string, string>) {
   const values: Record<string, string> = {}
   const missing: string[] = []
   for (const name of placeholders) {
     if (stored[name]) values[name] = stored[name]!
     else missing.push(name)
   }
-  return { owner: 'global', complete: missing.length === 0, missing, values }
+  return { values, missing }
+}
+
+/**
+ * Which credential applies to a server for a caller (`global` or a user id):
+ * `shared` uses `global`; `per_user` only the caller's own credential, so it is
+ * unavailable without a user. A server without placeholders and OAuth is always `global`.
+ */
+export function resolveMcpCredential(
+  server: McpServerEntry,
+  caller: string = MCP_GLOBAL_CREDENTIAL_OWNER,
+  globalStore: McpCredentialStoreOptions = {},
+): McpResolvedCredential {
+  const placeholders = mcpServerPlaceholders(server)
+  const personal = mcpCredentialMode(server) === 'per_user' && (placeholders.length > 0 || mcpServerUsesOAuth(server))
+  if (!personal) {
+    const stored = placeholders.length > 0 ? loadMcpPlaceholderValues(server.name, globalStore) : {}
+    const { values, missing } = collect(placeholders, stored)
+    return { owner: MCP_GLOBAL_CREDENTIAL_OWNER, complete: missing.length === 0, missing, values }
+  }
+  const store = caller === MCP_GLOBAL_CREDENTIAL_OWNER ? null : ownerStoreLookup(caller)
+  const stored = store && placeholders.length > 0 ? loadMcpPlaceholderValues(server.name, store) : {}
+  const { values, missing } = collect(placeholders, stored)
+  return { owner: caller, complete: store !== null && missing.length === 0, missing: store ? missing : placeholders, values }
 }
