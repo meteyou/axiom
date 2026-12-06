@@ -123,7 +123,9 @@ describe('behavior matrix: per_user_or_shared', () => {
   it('an OAuth server uses the user sign-in when present, else global', () => {
     const entry: McpServerEntry = { name: 'h', kind: 'http', url: 'https://example.com/mcp', headers: {}, enabled: true, credentialMode: 'per_user_or_shared' }
     expect(resolve(entry, '2').owner).toBe('global')
-    saveMcpOAuthStateJson('h', '{"tokens":{}}', { dir: userDirs['2']! })
+    saveMcpOAuthStateJson('h', '{"codeVerifier":"pending"}', { dir: userDirs['2']! })
+    expect(resolve(entry, '2').owner).toBe('global')
+    saveMcpOAuthStateJson('h', '{"tokens":{"access_token":"x"}}', { dir: userDirs['2']! })
     expect(resolve(entry, '2').owner).toBe('2')
   })
 })
