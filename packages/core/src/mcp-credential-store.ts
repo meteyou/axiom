@@ -14,8 +14,16 @@ export interface McpCredentialStoreOptions {
   dir?: string
 }
 
+interface ServerCredentials {
+  placeholders?: Record<string, string>
+  /** Encrypted JSON of the pi-mcp OAuth state (client, tokens, pending sign-in). */
+  oauth?: string
+  /** Encrypted secret of a pre-registered OAuth client; only stored for `global`. */
+  oauthClientSecret?: string
+}
+
 interface CredentialsFile {
-  servers: Record<string, { placeholders?: Record<string, string> }>
+  servers: Record<string, ServerCredentials>
 }
 
 export interface McpPlaceholderStatus {
@@ -77,8 +85,49 @@ export function setMcpPlaceholderValues(
     if (value) placeholders[name] = encrypt(value)
     else delete placeholders[name]
   }
-  if (Object.keys(placeholders).length > 0) content.servers[server] = { ...content.servers[server], placeholders }
+  updateServer(content, server, { placeholders: Object.keys(placeholders).length > 0 ? placeholders : undefined })
+  writeFile(content, options)
+}
+
+function updateServer(content: CredentialsFile, server: string, patch: Partial<ServerCredentials>): void {
+  const next: ServerCredentials = { ...content.servers[server], ...patch }
+  for (const key of Object.keys(next) as (keyof ServerCredentials)[]) {
+    if (next[key] === undefined) delete next[key]
+  }
+  if (Object.keys(next).length > 0) content.servers[server] = next
   else delete content.servers[server]
+}
+
+function decryptOptional(server: string, what: string, encrypted: string | undefined): string | undefined {
+  if (!encrypted) return undefined
+  try {
+    return decrypt(encrypted)
+  } catch {
+    console.warn(`[mcp] Failed to decrypt ${what} of server "${server}", skipping`)
+    return undefined
+  }
+}
+
+/** The stored OAuth state of a server as JSON, or undefined. */
+export function loadMcpOAuthStateJson(server: string, options: McpCredentialStoreOptions = {}): string | undefined {
+  return decryptOptional(server, 'OAuth state', readFile(options).servers[server]?.oauth)
+}
+
+/** `null` deletes the OAuth state (sign-out). */
+export function saveMcpOAuthStateJson(server: string, json: string | null, options: McpCredentialStoreOptions = {}): void {
+  const content = readFile(options)
+  updateServer(content, server, { oauth: json ? encrypt(json) : undefined })
+  writeFile(content, options)
+}
+
+export function loadMcpOAuthClientSecret(server: string, options: McpCredentialStoreOptions = {}): string | undefined {
+  return decryptOptional(server, 'OAuth client secret', readFile(options).servers[server]?.oauthClientSecret)
+}
+
+/** `null` or "" clears the secret. */
+export function setMcpOAuthClientSecret(server: string, secret: string | null, options: McpCredentialStoreOptions = {}): void {
+  const content = readFile(options)
+  updateServer(content, server, { oauthClientSecret: secret ? encrypt(secret) : undefined })
   writeFile(content, options)
 }
 
