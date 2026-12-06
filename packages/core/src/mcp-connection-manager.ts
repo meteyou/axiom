@@ -1,20 +1,30 @@
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { McpClient, StdioTransport } from '@earendil-works/pi-mcp'
+import { createHash } from 'node:crypto'
+import { McpClient, McpHttpError, StdioTransport, StreamableHttpTransport } from '@earendil-works/pi-mcp'
 import type { McpTransport, Tool as McpTool } from '@earendil-works/pi-mcp'
-import { loadMcpServers } from './mcp-config.js'
+import { applyMcpPlaceholders, loadMcpServers } from './mcp-config.js'
 import type { McpServerEntry } from './mcp-config.js'
+import { resolveMcpCredential } from './mcp-credential-store.js'
 import { getWorkspaceDir } from './workspace.js'
 
 export const MCP_GLOBAL_OWNER = 'global'
 export const MCP_DEFAULT_CONNECT_TIMEOUT_MS = 30_000
 export const MCP_DEFAULT_REQUEST_TIMEOUT_MS = 60_000
 const STDERR_TAIL_CHARS = 4000
+const DEFAULT_CONNECT_RETRY_DELAYS_MS = [1000, 3000]
+const TRANSIENT_HTTP_STATUSES = new Set([408, 425, 429, 500, 502, 503, 504])
 
 /** `global` or a user id. */
 export type McpCredentialOwner = string
 
-export type McpConnectionState = 'connecting' | 'connected' | 'disconnected' | 'failed'
+export type McpConnectionState = 'connecting' | 'connected' | 'disconnected' | 'failed' | 'needs_credential'
+
+export interface McpCredentialResolution {
+  complete: boolean
+  missing: string[]
+  values: Record<string, string>
+}
 
 export interface McpConnection {
   server: McpServerEntry
@@ -37,7 +47,11 @@ export interface McpConnectionInfo {
 
 export interface McpConnectionManagerOptions {
   loadServers?: () => McpServerEntry[]
-  /** Builds the transport for a server; tests substitute in-memory transports. */
+  /** Placeholder values for a server; defaults to the credential store. */
+  resolveCredential?: (server: McpServerEntry, owner: McpCredentialOwner) => McpCredentialResolution
+  /** Waits between connect attempts after a transient HTTP or network error. */
+  connectRetryDelaysMs?: number[]
+  /** Builds the transport for a server with placeholders filled in; tests substitute in-memory transports. */
   createTransport?: (server: McpServerEntry, owner: McpCredentialOwner, onStderr: (chunk: string) => void) => McpTransport
   connectTimeoutMs?: number
   /** Workspace of a credential owner; relative `cwd` values and the reported root resolve against it. */
@@ -51,6 +65,7 @@ interface Slot {
   state: McpConnectionState
   error?: string
   stderr: string
+  credentialKey?: string
   pending?: Promise<McpConnection>
   connection?: McpConnection
   closed?: boolean
@@ -118,10 +133,17 @@ export class McpConnectionManager {
     if (slot.pending) return slot.pending
 
     const current = slot
+    const credential = this.resolveCredential(server, owner)
+    current.credentialKey = credentialKey(credential.values)
+    if (!credential.complete) {
+      current.state = 'needs_credential'
+      current.error = needsCredentialText(credential.missing)
+      return Promise.reject(new McpServerUnavailableError(serverName, current.error))
+    }
     current.state = 'connecting'
     current.error = undefined
     current.stderr = ''
-    const pending = this.open(current).then(
+    const pending = this.open(current, applyMcpPlaceholders(server, credential.values)).then(
       connection => {
         if (current.pending === pending) current.pending = undefined
         return connection
@@ -139,11 +161,24 @@ export class McpConnectionManager {
 
   getConnectionInfo(serverName: string, owner: McpCredentialOwner = MCP_GLOBAL_OWNER): McpConnectionInfo {
     const slot = this.slots.get(slotKey(serverName, owner))
+    let state = slot?.state ?? 'disconnected'
+    let error = slot?.error
+    if (state === 'disconnected' || state === 'needs_credential') {
+      const server = this.getServers().find(entry => entry.name === serverName)
+      const credential = server?.enabled ? this.resolveCredential(server, owner) : undefined
+      if (credential && !credential.complete) {
+        state = 'needs_credential'
+        error = needsCredentialText(credential.missing)
+      } else if (state === 'needs_credential') {
+        state = 'disconnected'
+        error = undefined
+      }
+    }
     return {
       server: serverName,
       owner,
-      state: slot?.state ?? 'disconnected',
-      ...(slot?.error ? { error: slot.error } : {}),
+      state,
+      ...(error ? { error } : {}),
       ...(slot?.stderr ? { stderrTail: slot.stderr } : {}),
       ...(slot?.connection?.instructions ? { instructions: slot.connection.instructions } : {}),
       tools: slot?.state === 'connected' ? (slot.connection?.tools ?? []) : [],
@@ -151,8 +186,9 @@ export class McpConnectionManager {
   }
 
   /**
-   * Re-read the server list and reconcile: connections of removed, disabled or
-   * changed servers are closed, enabled servers are warmed up again.
+   * Re-read the server list and credentials and reconcile: connections of removed,
+   * disabled or changed servers, or whose credential changed, are closed; enabled
+   * servers are warmed up again.
    */
   async reload(): Promise<void> {
     if (this.closed) return
@@ -163,7 +199,11 @@ export class McpConnectionManager {
     const stale: Slot[] = []
     for (const [key, slot] of this.slots) {
       const current = byName.get(slot.server.name)
-      if (current?.enabled && JSON.stringify(current) === JSON.stringify(slot.server)) continue
+      if (
+        current?.enabled
+        && JSON.stringify(current) === JSON.stringify(slot.server)
+        && credentialKey(this.resolveCredential(current, slot.owner).values) === slot.credentialKey
+      ) continue
       this.slots.delete(key)
       stale.push(slot)
     }
@@ -193,22 +233,33 @@ export class McpConnectionManager {
     await connection?.client.close()
   }
 
-  private async open(slot: Slot): Promise<McpConnection> {
+  private resolveCredential(server: McpServerEntry, owner: McpCredentialOwner): McpCredentialResolution {
+    return (this.options.resolveCredential ?? (entry => resolveMcpCredential(entry)))(server, owner)
+  }
+
+  private async open(slot: Slot, resolved: McpServerEntry): Promise<McpConnection> {
+    const delays = this.options.connectRetryDelaysMs ?? DEFAULT_CONNECT_RETRY_DELAYS_MS
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await this.openOnce(slot, resolved)
+      } catch (err) {
+        const delay = delays[attempt]
+        if (delay === undefined || !isTransientConnectError(err) || this.closed || slot.closed) throw withHttpStatus(err)
+        this.options.logger?.warn?.(`[mcp] Connecting "${slot.server.name}" failed (${errorText(err)}), retrying in ${delay} ms`)
+        await new Promise(resolve => setTimeout(resolve, delay))
+      }
+    }
+  }
+
+  private async openOnce(slot: Slot, resolved: McpServerEntry): Promise<McpConnection> {
     const { server, owner } = slot
     const workspace = (this.options.resolveWorkspace ?? (() => getWorkspaceDir()))(owner)
     const onStderr = (chunk: string): void => {
       slot.stderr = (slot.stderr + chunk).slice(-STDERR_TAIL_CHARS)
     }
     const transport = this.options.createTransport
-      ? this.options.createTransport(server, owner, onStderr)
-      : new StdioTransport({
-          command: server.command,
-          args: server.args,
-          env: server.env,
-          cwd: server.cwd ? path.resolve(workspace, server.cwd) : workspace,
-          stderr: 'pipe',
-          onStderr,
-        })
+      ? this.options.createTransport(resolved, owner, onStderr)
+      : createTransport(resolved, workspace, onStderr)
     const requestTimeoutMs = server.timeoutMs ?? MCP_DEFAULT_REQUEST_TIMEOUT_MS
     const client = new McpClient({
       name: 'Axiom',
@@ -243,6 +294,39 @@ export class McpConnectionManager {
       throw err
     }
   }
+}
+
+function createTransport(server: McpServerEntry, workspace: string, onStderr: (chunk: string) => void): McpTransport {
+  if (server.kind === 'http') return new StreamableHttpTransport({ url: server.url, headers: server.headers })
+  return new StdioTransport({
+    command: server.command,
+    args: server.args,
+    env: server.env,
+    cwd: server.cwd ? path.resolve(workspace, server.cwd) : workspace,
+    stderr: 'pipe',
+    onStderr,
+  })
+}
+
+function isTransientConnectError(err: unknown): boolean {
+  if (err instanceof McpHttpError) return TRANSIENT_HTTP_STATUSES.has(err.status)
+  return err instanceof TypeError
+}
+
+function withHttpStatus(err: unknown): unknown {
+  if (err instanceof McpHttpError && !err.message.includes(String(err.status))) {
+    err.message = `HTTP ${err.status}: ${err.message}`
+  }
+  return err
+}
+
+function needsCredentialText(missing: string[]): string {
+  return `needs credential (no value for ${missing.map(name => '${' + name + '}').join(', ')})`
+}
+
+function credentialKey(values: Record<string, string>): string {
+  const sorted = Object.keys(values).sort().map(name => [name, values[name]])
+  return createHash('sha256').update(JSON.stringify(sorted)).digest('hex')
 }
 
 function slotKey(server: string, owner: McpCredentialOwner): string {

@@ -18,7 +18,38 @@ export interface McpStdioServerEntry {
   description?: string
 }
 
-export type McpServerEntry = McpStdioServerEntry
+export interface McpHttpServerEntry {
+  name: string
+  kind: 'http'
+  url: string
+  headers: Record<string, string>
+  enabled: boolean
+  /** Per-request timeout in milliseconds. */
+  timeoutMs?: number
+  description?: string
+}
+
+export type McpServerEntry = McpStdioServerEntry | McpHttpServerEntry
+
+const PLACEHOLDER = /\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g
+
+/** Placeholder names referenced in `env` (stdio) or `headers` (HTTP) values, in first-use order. */
+export function mcpServerPlaceholders(server: McpServerEntry): string[] {
+  const values = Object.values(server.kind === 'stdio' ? server.env : server.headers)
+  const names = new Set<string>()
+  for (const value of values) {
+    for (const match of value.matchAll(PLACEHOLDER)) names.add(match[1]!)
+  }
+  return [...names]
+}
+
+/** Replaces placeholders in `env`/`headers` values; unknown names are left as they are. */
+export function applyMcpPlaceholders(server: McpServerEntry, values: Record<string, string>): McpServerEntry {
+  const fill = (record: Record<string, string>) => Object.fromEntries(
+    Object.entries(record).map(([key, value]) => [key, value.replace(PLACEHOLDER, (whole, name: string) => values[name] ?? whole)]),
+  )
+  return server.kind === 'stdio' ? { ...server, env: fill(server.env) } : { ...server, headers: fill(server.headers) }
+}
 
 export interface LoadMcpServersOptions {
   configDir?: string
@@ -64,44 +95,63 @@ export function parseMcpServers(raw: unknown, logger: Pick<typeof console, 'warn
       logger.warn(`[mcp] Skipping server "${name}": ${result.error}`)
       continue
     }
-    if (result.kind !== 'stdio') {
-      logger.warn(`[mcp] Skipping server "${name}": only stdio servers are supported`)
-      continue
-    }
     const namespace = name.replace(/-/g, '_')
     if (namespaces.has(namespace)) {
       logger.warn(`[mcp] Skipping server "${name}": its name clashes with another server`)
       continue
     }
-    const env = result.config.env ?? {}
-    if (Object.values(env).some(v => v.startsWith('!'))) {
+    const { config } = result
+    const values = result.kind === 'stdio' ? (result.config.env ?? {}) : (result.config.headers ?? {})
+    if (Object.values(values).some(v => v.startsWith('!'))) {
       logger.warn(`[mcp] Skipping server "${name}": "!command" values are not supported`)
       continue
     }
     namespaces.add(namespace)
-    const { config } = result
-    entries.push({
-      name,
-      kind: 'stdio',
-      command: config.command,
-      args: [...(config.args ?? [])],
-      env: { ...env },
-      ...(config.cwd ? { cwd: config.cwd } : {}),
+    const common = {
       enabled: config.enabled !== false,
       ...(config.timeout ? { timeoutMs: Math.round(config.timeout * 1000) } : {}),
       ...(config.description ? { description: config.description } : {}),
+    }
+    if (result.kind === 'http') {
+      entries.push({ name, kind: 'http', url: result.config.url, headers: { ...values }, ...common })
+      continue
+    }
+    entries.push({
+      name,
+      kind: 'stdio',
+      command: result.config.command,
+      args: [...(result.config.args ?? [])],
+      env: { ...values },
+      ...(result.config.cwd ? { cwd: result.config.cwd } : {}),
+      ...common,
     })
   }
   return entries
 }
 
 export interface McpStdioServerInput {
+  kind?: 'stdio'
   command: string
   args: string[]
   env: Record<string, string>
   cwd?: string
   enabled: boolean
 }
+
+export interface McpHttpServerInput {
+  kind: 'http'
+  url: string
+  headers: Record<string, string>
+  enabled: boolean
+}
+
+export type McpServerInput = McpStdioServerInput | McpHttpServerInput
+
+function isHttpInput(input: McpServerInput): input is McpHttpServerInput {
+  return input.kind === 'http'
+}
+
+const TRANSPORT_FIELDS = ['type', 'command', 'args', 'env', 'cwd', 'url', 'headers']
 
 export class McpServerConfigError extends Error {
   constructor(message: string, readonly code: 'invalid' | 'conflict' | 'not_found') {
@@ -138,12 +188,12 @@ function serversOf(content: Record<string, unknown>): Record<string, unknown> {
 }
 
 /**
- * Create or replace one stdio server. Other entries, top-level fields and fields
+ * Create or replace one server. Other entries, top-level fields and fields
  * of the entry this module does not manage are kept. `previousName` renames.
  */
-export function saveMcpStdioServer(
+export function saveMcpServer(
   name: string,
-  input: McpStdioServerInput,
+  input: McpServerInput,
   options: { previousName?: string; configDir?: string } = {},
 ): McpServerEntry {
   const content = readMcpConfigFile(options.configDir)
@@ -167,20 +217,23 @@ export function saveMcpStdioServer(
 
   const base = previousName !== undefined ? servers[previousName] : undefined
   const preserved = base && typeof base === 'object' && !Array.isArray(base) ? { ...(base as Record<string, unknown>) } : {}
-  delete preserved.cwd
-  const entry: Record<string, unknown> = {
-    ...preserved,
-    command: input.command,
-    args: input.args,
-    env: input.env,
-    ...(input.cwd ? { cwd: input.cwd } : {}),
-    enabled: input.enabled,
-  }
+  for (const field of TRANSPORT_FIELDS) delete preserved[field]
+  const entry: Record<string, unknown> = isHttpInput(input)
+    ? { ...preserved, url: input.url, headers: input.headers, enabled: input.enabled }
+    : {
+        ...preserved,
+        command: input.command,
+        args: input.args,
+        env: input.env,
+        ...(input.cwd ? { cwd: input.cwd } : {}),
+        enabled: input.enabled,
+      }
 
   const result = validateMcpServerConfig(name, entry)
   if (result.kind === 'invalid') throw new McpServerConfigError(result.error, 'invalid')
-  if (Object.values(input.env).some(v => v.startsWith('!'))) {
-    throw new McpServerConfigError('Environment values starting with "!" are not supported', 'invalid')
+  const values = isHttpInput(input) ? input.headers : input.env
+  if (Object.values(values).some(v => v.startsWith('!'))) {
+    throw new McpServerConfigError('Values starting with "!" are not supported', 'invalid')
   }
 
   const next: Record<string, unknown> = {}
