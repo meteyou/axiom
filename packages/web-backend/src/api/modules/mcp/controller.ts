@@ -1,8 +1,9 @@
 import type { Response } from 'express'
 import type { AuthenticatedRequest } from '../../../auth.js'
-import { parseCredentialBody, parseEnabledBody, parseMcpServerBody } from './schema.js'
-import { createMcpService, McpServerConfigError, McpServerNotFoundError } from './service.js'
-import type { McpServiceOptions } from './service.js'
+import type { Request } from 'express'
+import { parseCredentialBody, parseEnabledBody, parseMcpServerBody, parseSignInCompleteBody } from './schema.js'
+import { McpServerConfigError, McpServerNotFoundError, McpSignInError, McpSignInNotFoundError } from './service.js'
+import type { McpService } from './service.js'
 
 const CONFIG_ERROR_STATUS: Record<McpServerConfigError['code'], number> = {
   invalid: 400,
@@ -15,15 +16,35 @@ function handleError(res: Response, err: unknown, fallback: string): void {
     res.status(CONFIG_ERROR_STATUS[err.code]).json({ error: err.message })
     return
   }
-  if (err instanceof McpServerNotFoundError) {
+  if (err instanceof McpSignInError) {
+    res.status(400).json({ error: err.message })
+    return
+  }
+  if (err instanceof McpServerNotFoundError || err instanceof McpSignInNotFoundError) {
     res.status(404).json({ error: err.message })
     return
   }
   res.status(500).json({ error: `${fallback}: ${(err as Error).message}` })
 }
 
-export function createMcpController(options: McpServiceOptions = {}) {
-  const service = createMcpService(options)
+/** Browsers send `Origin` on every POST; the Host fallback covers non-browser clients. */
+function requestOrigin(req: Request): string | null {
+  const origin = req.get('origin')
+  if (origin) return origin
+  const host = req.get('host')
+  return host ? `${req.protocol}://${host}` : null
+}
+
+function escapeHtml(text: string): string {
+  return text.replace(/[&<>"']/g, ch => `&#${ch.charCodeAt(0)};`)
+}
+
+function callbackPage(title: string, message: string): string {
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title></head>`
+    + `<body style="font-family:sans-serif;max-width:32rem;margin:4rem auto"><h1>${escapeHtml(title)}</h1><p>${escapeHtml(message)}</p></body></html>`
+}
+
+export function createMcpController(service: McpService) {
 
   return {
     listServers(_req: AuthenticatedRequest, res: Response): void {
@@ -92,6 +113,54 @@ export function createMcpController(options: McpServiceOptions = {}) {
         res.json({ server: await service.setCredentials(String(req.params.name), parsed.value) })
       } catch (err) {
         handleError(res, err, 'Failed to update MCP credentials')
+      }
+    },
+
+    async startSignIn(req: AuthenticatedRequest, res: Response): Promise<void> {
+      try {
+        res.json(await service.startSignIn(String(req.params.name), requestOrigin(req)))
+      } catch (err) {
+        handleError(res, err, 'Failed to start the sign-in')
+      }
+    },
+
+    getSignInStatus(req: AuthenticatedRequest, res: Response): void {
+      try {
+        res.json(service.getSignInStatus(String(req.params.loginId)))
+      } catch (err) {
+        handleError(res, err, 'Failed to read the sign-in status')
+      }
+    },
+
+    async completeSignIn(req: AuthenticatedRequest, res: Response): Promise<void> {
+      const parsed = parseSignInCompleteBody(req.body)
+      if (!parsed.ok) {
+        res.status(400).json({ error: parsed.error })
+        return
+      }
+      try {
+        res.json({ server: await service.completeSignIn(String(req.params.name), parsed.value.loginId, parsed.value.redirectUrl) })
+      } catch (err) {
+        handleError(res, err, 'Failed to complete the sign-in')
+      }
+    },
+
+    async signOut(req: AuthenticatedRequest, res: Response): Promise<void> {
+      try {
+        res.json({ server: await service.signOut(String(req.params.name)) })
+      } catch (err) {
+        handleError(res, err, 'Failed to sign out')
+      }
+    },
+
+    async oauthCallback(req: Request, res: Response): Promise<void> {
+      res.type('html')
+      try {
+        await service.handleCallback(req.originalUrl)
+        res.send(callbackPage('Signed in', 'The MCP server is connected. You can close this window and return to Axiom.'))
+      } catch (err) {
+        res.status(err instanceof McpSignInNotFoundError ? 404 : 400)
+          .send(callbackPage('Sign-in failed', (err as Error).message))
       }
     },
   }
