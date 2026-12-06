@@ -8,6 +8,10 @@
   <div v-else class="flex h-full flex-col overflow-hidden">
     <PageHeader :title="$t('mcp.title')" :subtitle="$t('mcp.subtitle')">
       <template #actions>
+        <Button variant="outline" class="h-8 px-3 text-xs md:h-10 md:px-4 md:py-2 md:text-sm" @click="workspace?.openImport()">
+          <AppIcon name="upload" class="mr-1 h-4 w-4" />
+          {{ $t('mcp.import.action') }}
+        </Button>
         <Button class="h-8 px-3 text-xs md:h-10 md:px-4 md:py-2 md:text-sm" @click="workspace?.openCreate()">
           <AppIcon name="add" class="mr-1 h-4 w-4" />
           {{ $t('mcp.addServer') }}

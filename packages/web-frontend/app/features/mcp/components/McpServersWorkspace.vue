@@ -126,6 +126,8 @@
       @submit="handleSubmit"
     />
 
+    <McpImportDialog :open="showImport" @close="showImport = false" @imported="handleImported" />
+
     <McpSignInDialog :server="signInTarget" @close="signInTarget = null" @signed-in="handleSignedIn" />
 
     <ConfirmDialog
@@ -145,6 +147,7 @@
 import type { McpCredentialValues, McpServer, McpServerPayload } from '~/api/mcp'
 import { useMcpServers } from '../composables/useMcpServers'
 import McpServerFormDialog from './McpServerFormDialog.vue'
+import McpImportDialog from './McpImportDialog.vue'
 import McpSignInDialog from './McpSignInDialog.vue'
 
 const { t } = useI18n()
@@ -155,6 +158,7 @@ const formMode = ref<'create' | 'edit'>('create')
 const editingServer = ref<McpServer | null>(null)
 const deleteTarget = ref<McpServer | null>(null)
 const signInTarget = ref<McpServer | null>(null)
+const showImport = ref(false)
 const actionPending = ref(false)
 const successMessage = ref<string | null>(null)
 const localError = ref<string | null>(null)
@@ -163,7 +167,18 @@ const errorMessage = computed(() => localError.value || error.value)
 
 onMounted(() => fetchServers())
 
-defineExpose({ openCreate })
+defineExpose({ openCreate, openImport })
+
+function openImport() {
+  clearMessages()
+  showImport.value = true
+}
+
+async function handleImported(count: number) {
+  showImport.value = false
+  await fetchServers({ silent: true })
+  showSuccess(t('mcp.import.success', { count }))
+}
 
 function commandLine(server: McpServer): string {
   if (server.kind === 'http') return server.url ?? ''
