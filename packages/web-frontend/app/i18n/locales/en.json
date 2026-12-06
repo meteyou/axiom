@@ -1606,7 +1606,7 @@
     "disable": "Disable",
     "columns": {
       "name": "Name",
-      "command": "Command",
+      "command": "Command / URL",
       "state": "State",
       "tools": "Tools"
     },
@@ -1615,10 +1615,11 @@
       "connecting": "Connecting",
       "disconnected": "Disconnected",
       "failed": "Failed",
-      "disabled": "Disabled"
+      "disabled": "Disabled",
+      "needs_credential": "Needs credential"
     },
     "form": {
-      "description": "A stdio server is a local program that Axiom starts with the given command. It runs as the Axiom service user.",
+      "description": "A stdio server is a local program that Axiom starts with the given command and runs as the Axiom service user. An HTTP server is a remote service reached by URL.",
       "name": "Name",
       "nameHelp": "Letters, digits, \"_\" and \"-\". Tools are named mcp__NAME__TOOL.",
       "command": "Command",
@@ -1633,7 +1634,24 @@
       "cwd": "Working directory",
       "cwdHelp": "Optional. Relative paths resolve against the workspace.",
       "enabled": "Enabled",
-      "enabledHelp": "Disabled servers are not started and their tools are not available."
+      "enabledHelp": "Disabled servers are not started and their tools are not available.",
+      "transport": "Transport",
+      "transports": {
+        "stdio": "Local (stdio)",
+        "http": "Remote (HTTP)"
+      },
+      "url": "URL",
+      "urlHelp": "The streamable HTTP endpoint of the server. The legacy SSE transport is not supported.",
+      "headers": "Headers",
+      "headerKey": "Header",
+      "headerValue": "Value",
+      "addHeader": "Add header",
+      "removeHeader": "Remove header",
+      "placeholderHelp": "Write ${'{'}NAME{'}'} for a secret; its value is set below and stored encrypted, not in the configuration.",
+      "credentials": "Credentials",
+      "credentialsHelp": "One value per placeholder. Values are stored encrypted and never shown again; leave a field empty to keep the current value.",
+      "credentialNotSet": "Not set",
+      "clearCredential": "Clear value"
     },
     "createSuccess": "Server added.",
     "updateSuccess": "Server updated.",
