@@ -51,20 +51,6 @@ Values: `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`. Like the chat
 { "tasks": { "backgroundThinkingLevel": "minimal" } }
 ```
 
-## Codemode (experimental)
-
-Adds the [codemode](../concepts/codemode) tool — a JavaScript script that batches, chains and filters tool calls, so only the script's output reaches the model — to task agents: user tasks, agent-created tasks, cronjob runs and heartbeat runs. **Off by default**, and the section is marked *Experimental* in the UI: the feature may change between releases, and script quality depends on the model.
-
-Applies to tasks **started after** the change; already-running tasks are unaffected. Memory consolidation never uses codemode. Individual cronjobs can override this switch with the three-way control in the [cronjob form](../web-ui/cronjobs#codemode) (inherit / on / off).
-
-```json
-{ "codemode": { "tasks": true } }
-```
-
-The interactive chat agent has its own switch in [Agent → Codemode](./agent#codemode-experimental).
-
-When to use it, what scripts can do, the limits and where the switches' effects show up: [Codemode](../concepts/codemode).
-
 ## Context compaction
 
 **Compact background tasks** (default: on) summarizes older turns of long-running tasks so they stay inside the model's context window. It needs the master switch [Agent → Context compaction → Automatic compaction](./agent#context-compaction); while that is off, this switch is disabled. Thresholds derive from the task model's context window. How it works: [Context Compaction](../concepts/compaction).

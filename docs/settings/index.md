@@ -12,7 +12,7 @@ The Settings page has one sidebar entry per concern. Each gets its own docs page
 
 | Panel                                | What it controls                                                                        |
 |--------------------------------------|-----------------------------------------------------------------------------------------|
-| [Agent](./agent)                     | Language, timezone, active provider + model, reasoning level, codemode (experimental), upload retention, resilience, context compaction, `AGENTS.md` rules. |
+| [Agent](./agent)                     | Language, timezone, active provider + model, reasoning level, upload retention, resilience, context compaction, `AGENTS.md` rules. |
 | [Agent Heartbeat](./agent-heartbeat) | Whether (and when) the agent runs recurring self-driven tasks from `HEARTBEAT.md`.      |
 | [Appearance](./appearance)           | Logo of the web UI (sidebar, login page, chat avatar, favicon).                         |
 | [Email](./email)                     | Your own IMAP/SMTP accounts for the agent, send rules, approvals and the sent log.      |
@@ -22,7 +22,7 @@ The Settings page has one sidebar entry per concern. Each gets its own docs page
 | [Notifications](../guide/push-notifications#enable-notifications) | Push notifications for finished chat replies on your own devices (every user, not only admins). |
 | [Secrets](./secrets)                 | API keys and other sensitive values stored in `/data/config/secrets.json`.              |
 | [Speech-to-Text](./speech-to-text)   | STT model (from the Providers page), language and optional LLM rewrite.                 |
-| [Tasks](./tasks)                     | Default task provider, max duration, loop detection, status updates, Telegram delivery, codemode (experimental). |
+| [Tasks](./tasks)                     | Default task provider, max duration, loop detection, status updates, Telegram delivery. |
 | [Telegram](./telegram)               | Bot token, message batching, user approval + assignment.                                |
 | [Text-to-Speech](./text-to-speech)   | TTS model (from the Providers page), voice, instructions, audio format.                 |
 

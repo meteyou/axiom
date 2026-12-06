@@ -172,9 +172,9 @@ Only visible when **Action Type** is `Task`. The **Scripted tool calls (codemode
 
 | Value | Behavior |
 |---|---|
-| **Inherit** (default) | Follow the [global background-task switch](../settings/tasks#codemode-experimental). |
-| **On** | This cronjob's runs get codemode even when the global switch is off. |
-| **Off** | This cronjob's runs never get it, even when the global switch is on. |
+| **Inherit** (default) | Codemode is on. |
+| **On** | Codemode is on. |
+| **Off** | This cronjob's runs never get it. |
 
 Tool restrictions still apply inside scripts: a tool you disabled in the [tool override list](#tool-overrides) cannot be called from a codemode script. `codemode` itself is deliberately absent from that list — this three-way control is the only place to manage it.
 
@@ -227,6 +227,6 @@ The destructive *Delete* button is styled red. Confirming removes the `scheduled
 ## See also
 
 - [Tasks & Cronjobs concept](../concepts/tasks-and-cronjobs) — scheduler internals, cron grammar, action types, reminders, attached skills, the OS-scheduler safety rule.
-- [Settings → Tasks](../settings/tasks) — defaults that apply to every `Task`-type cronjob (provider, max duration, loop detection, telegram delivery, status updates, background thinking level, codemode).
+- [Settings → Tasks](../settings/tasks) — defaults that apply to every `Task`-type cronjob (provider, max duration, loop detection, telegram delivery, status updates, background thinking level).
 - [Settings → Agent](../settings/agent) — timezone, which controls how cron expressions are interpreted.
 - [Tasks](./tasks) — every `Task`-type firing creates a row there with trigger `cronjob`.

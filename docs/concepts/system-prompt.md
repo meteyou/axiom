@@ -26,7 +26,7 @@ They are rebuilt only in two situations:
 - **The conversation is [compacted](./compaction)** — the cache is invalidated at that point anyway, so the prompt is rebuilt with fresh content.
 
 ::: tip Changes apply from the next session
-Edits to `AGENTS.md`, `SOUL.md`, `MEMORY.md` or your profile, newly installed or created skills, the reply language, provider descriptions, and toggling codemode or image generation **do not change the running session**. They take effect with the next session: run `/new` to pick them up right away. No server restart is needed.
+Edits to `AGENTS.md`, `SOUL.md`, `MEMORY.md` or your profile, newly installed or created skills, the reply language, provider descriptions, and toggling image generation **do not change the running session**. They take effect with the next session: run `/new` to pick them up right away. No server restart is needed.
 :::
 
 A few more properties of this layout:

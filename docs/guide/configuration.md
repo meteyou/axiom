@@ -67,7 +67,7 @@ Once the container is running, open `http://localhost:3000`, log in as admin, an
 | Add or remove user accounts                          | [Users](../web-ui/users)                                |
 | Install or remove skills                             | [Skills](../web-ui/skills)                              |
 
-Changes take effect without a container restart. The `Save` button in the page header writes the change to `/data/config/...`. Anything that feeds the agent's system prompt or tool list — instruction files, memory files, skills, the reply language, codemode — applies from the **next session**: run `/new` in the chat to pick it up right away. See [System Prompt → Built once per session](../concepts/system-prompt#built-once-per-session).
+Changes take effect without a container restart. The `Save` button in the page header writes the change to `/data/config/...`. Anything that feeds the agent's system prompt or tool list — instruction files, memory files, skills, the reply language — applies from the **next session**: run `/new` in the chat to pick it up right away. See [System Prompt → Built once per session](../concepts/system-prompt#built-once-per-session).
 
 For a tour of the whole interface, see [Web Interface](../web-ui/).
 
@@ -128,7 +128,7 @@ For the full directory layout inside both volumes, see [File Paths](../reference
 | Change                                            | Takes effect                                                                                |
 |---------------------------------------------------|---------------------------------------------------------------------------------------------|
 | `.env` / Compose env vars                         | After `docker compose up -d` (container restart)                                            |
-| Anything in **Settings → …** in the UI            | Without restart; settings that feed the system prompt or tool list (language, codemode, image generation) from the next session |
+| Anything in **Settings → …** in the UI            | Without restart; settings that feed the system prompt or tool list (language, image generation) from the next session |
 | Manual edit of `/data/config/*.json`              | Immediately for most settings; restart to be safe                                           |
 | Editing `AGENTS.md` / `SOUL.md` / `MEMORY.md`     | Picked up in the **next session** (`/new`) — the system prompt is built once per session and rebuilt on compaction |
 | Adding/removing skills                            | The updated `<available_skills>` list appears in the **next session** (`/new`)              |
