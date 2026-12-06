@@ -158,6 +158,15 @@
             </NuxtLink>
 
             <NuxtLink
+              to="/mcp"
+              :class="navItemClass('/mcp')"
+              @click="closeSidebarOnMobile"
+            >
+              <AppIcon name="server" class="shrink-0" />
+              <span>{{ $t('nav.mcp') }}</span>
+            </NuxtLink>
+
+            <NuxtLink
               to="/skills"
               :class="navItemClass('/skills')"
               @click="closeSidebarOnMobile"
