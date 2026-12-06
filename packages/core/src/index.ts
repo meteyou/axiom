@@ -394,10 +394,12 @@ export {
   getMcpConfigPath,
   loadMcpServers,
   parseMcpServers,
-  saveMcpStdioServer,
+  applyMcpPlaceholders,
+  mcpServerPlaceholders,
+  saveMcpServer,
   setMcpServerEnabled,
 } from './mcp-config.js'
-export type { McpServerEntry, McpStdioServerEntry, McpStdioServerInput } from './mcp-config.js'
+export type { McpHttpServerEntry, McpHttpServerInput, McpServerEntry, McpServerInput, McpStdioServerEntry, McpStdioServerInput } from './mcp-config.js'
 export {
   MCP_GLOBAL_OWNER,
   McpConnectionManager,
@@ -410,8 +412,19 @@ export type {
   McpConnectionInfo,
   McpConnectionManagerOptions,
   McpConnectionState,
+  McpCredentialResolution,
   McpCredentialOwner,
 } from './mcp-connection-manager.js'
+export {
+  MCP_CREDENTIALS_FILE,
+  deleteMcpCredentials,
+  getMcpPlaceholderStatus,
+  loadMcpPlaceholderValues,
+  renameMcpCredentials,
+  resolveMcpCredential,
+  setMcpPlaceholderValues,
+} from './mcp-credential-store.js'
+export type { McpPlaceholderStatus, McpResolvedCredential } from './mcp-credential-store.js'
 export { createMcpAgentTool, createMcpScriptToolSource } from './mcp-tools.js'
 export {
   TURN_ERROR_KIND,
