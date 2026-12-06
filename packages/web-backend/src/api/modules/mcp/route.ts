@@ -28,6 +28,7 @@ export function createMcpRouter(options: McpRouterOptions = {}): Router {
 
   router.get('/servers', controller.listServers)
   router.post('/servers', controller.createServer)
+  router.post('/servers/import', controller.importServers)
   router.put('/servers/:name', controller.updateServer)
   router.put('/servers/:name/enabled', controller.setEnabled)
   router.delete('/servers/:name', controller.deleteServer)
