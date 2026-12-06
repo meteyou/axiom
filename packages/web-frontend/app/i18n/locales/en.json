@@ -804,7 +804,8 @@
       "secretsDescription": "Manage encrypted environment variables injected at runtime.",
       "email": "Email",
       "emailDescription": "IMAP/SMTP accounts the agent may use, including permissions and send rules.",
-      "notifications": "Notifications"
+      "notifications": "Notifications",
+      "mcp": "MCP"
     },
     "appearanceLogo": "Logo",
     "appearanceLogoHint": "Shown in the sidebar, on the login page, as the assistant avatar in chat and as the browser tab icon. Applies to every user.",
@@ -1683,6 +1684,15 @@
         "destructive": "destructive",
         "idempotent": "idempotent",
         "openWorld": "open world"
+      },
+      "credentialMode": "Credential mode",
+      "credentialModes": {
+        "shared": "One credential for everyone",
+        "per_user": "Each user sets their own"
+      },
+      "credentialModeHelp": {
+        "shared": "Every user works with the values set below. Users with shell access may be able to read a shared credential; choose \"Each user sets their own\" for sensitive services.",
+        "per_user": "Each user enters their own values under Settings → MCP. Users without their own credential cannot use this server."
       }
     },
     "createSuccess": "Server added.",
@@ -1719,6 +1729,23 @@
         "replace": "Replace",
         "exists": "Already exists",
         "invalid": "Invalid"
+      }
+    },
+    "personal": {
+      "title": "MCP servers",
+      "description": "MCP servers your agent can use. For servers where each user sets their own credential, enter your values here; they are stored encrypted and visible only to you.",
+      "empty": "No MCP servers are available.",
+      "clear": "Remove my credential",
+      "saved": "Credential saved.",
+      "cleared": "Credential removed.",
+      "mode": {
+        "shared": "Shared credential, managed by the administrator",
+        "per_user": "Your own credential"
+      },
+      "source": {
+        "own": "using your credential",
+        "shared": "using the shared credential",
+        "none": "no credential set"
       }
     }
   }

@@ -804,7 +804,8 @@
       "secretsDescription": "Verschlüsselte Umgebungsvariablen verwalten, die zur Laufzeit injiziert werden.",
       "email": "E-Mail",
       "emailDescription": "IMAP/SMTP-Konten des Agenten — inklusive Berechtigungen und Sende-Regeln.",
-      "notifications": "Benachrichtigungen"
+      "notifications": "Benachrichtigungen",
+      "mcp": "MCP"
     },
     "appearanceLogo": "Logo",
     "appearanceLogoHint": "Erscheint in der Seitenleiste, auf der Login-Seite, als Avatar des Assistenten im Chat und als Icon im Browser-Tab. Gilt für alle Benutzer.",
@@ -1683,6 +1684,15 @@
         "destructive": "destruktiv",
         "idempotent": "idempotent",
         "openWorld": "offene Welt"
+      },
+      "credentialMode": "Zugangsdaten-Modus",
+      "credentialModes": {
+        "shared": "Ein Zugang für alle",
+        "per_user": "Jeder Benutzer setzt seinen eigenen"
+      },
+      "credentialModeHelp": {
+        "shared": "Alle Benutzer arbeiten mit den unten gesetzten Werten. Benutzer mit Shell-Zugriff können geteilte Zugangsdaten unter Umständen auslesen; wähle für sensible Dienste „Jeder Benutzer setzt seinen eigenen“.",
+        "per_user": "Jeder Benutzer trägt seine eigenen Werte unter Einstellungen → MCP ein. Ohne eigene Zugangsdaten ist der Server für den Benutzer nicht verfügbar."
       }
     },
     "createSuccess": "Server hinzugefügt.",
@@ -1719,6 +1729,23 @@
         "replace": "Ersetzen",
         "exists": "Existiert bereits",
         "invalid": "Ungültig"
+      }
+    },
+    "personal": {
+      "title": "MCP-Server",
+      "description": "MCP-Server, die dein Agent nutzen kann. Bei Servern mit eigenen Zugangsdaten pro Benutzer trägst du deine Werte hier ein; sie werden verschlüsselt gespeichert und sind nur für dich sichtbar.",
+      "empty": "Es sind keine MCP-Server verfügbar.",
+      "clear": "Meine Zugangsdaten entfernen",
+      "saved": "Zugangsdaten gespeichert.",
+      "cleared": "Zugangsdaten entfernt.",
+      "mode": {
+        "shared": "Geteilte Zugangsdaten, verwaltet vom Administrator",
+        "per_user": "Deine eigenen Zugangsdaten"
+      },
+      "source": {
+        "own": "nutzt deine Zugangsdaten",
+        "shared": "nutzt die geteilten Zugangsdaten",
+        "none": "keine Zugangsdaten gesetzt"
       }
     }
   }

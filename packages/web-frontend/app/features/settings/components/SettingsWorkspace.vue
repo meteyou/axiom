@@ -85,6 +85,8 @@
 
           <NotificationSettingsTab v-else-if="activeTab === 'notifications'" />
 
+          <McpPersonalSettingsTab v-else-if="activeTab === 'mcp'" />
+
           <div v-else-if="!isAdmin && activeTab === 'email'">
             <div class="mb-8">
               <h2 class="text-lg font-semibold tracking-tight text-foreground">
@@ -1684,6 +1686,7 @@ import SettingsCompactionSection from '~/features/settings/components/SettingsCo
 import UserAgentSettingsTab from './UserAgentSettingsTab.vue'
 import UserHeartbeatSettingsTab from './UserHeartbeatSettingsTab.vue'
 import NotificationSettingsTab from './NotificationSettingsTab.vue'
+import McpPersonalSettingsTab from '~/features/mcp/components/McpPersonalSettingsTab.vue'
 import { filterSettingsTabsByRole, resolveSettingsTab, type SettingsTabId } from '~/utils/settingsTabs'
 import type { MemoryConsolidationSettings, FactExtractionSettings, HealthMonitorNotificationToggles, HealthMonitorSettings, AgentHeartbeatSettings, TasksSettings, ImageGenerationSettings, TtsSettings, SttSettings, UploadsSettings, TelegramSettings, WatchdogSettings, RetrySettings, CompactionSettings, AppearanceSettings } from '~/composables/useSettings'
 import type { TelegramUser } from '~/composables/useTelegramUsers'
@@ -1712,7 +1715,7 @@ const activeTab = computed<TabId>({
 })
 
 /** Tabs that save through the page-level button; the others manage their own state. */
-const usesGlobalSave = computed(() => !['secrets', 'email', 'notifications'].includes(activeTab.value))
+const usesGlobalSave = computed(() => !['secrets', 'email', 'notifications', 'mcp'].includes(activeTab.value))
 
 const tabs = computed(() => filterSettingsTabsByRole([
   { id: 'agent' as TabId, icon: 'bot', label: t('settings.tabs.agent') },
@@ -1721,6 +1724,7 @@ const tabs = computed(() => filterSettingsTabsByRole([
   { id: 'email' as TabId, icon: 'mail', label: t('settings.tabs.email') },
   { id: 'healthMonitor' as TabId, icon: 'activity', label: t('settings.tabs.healthMonitor') },
   { id: 'imageGeneration' as TabId, icon: 'image', label: t('settings.tabs.imageGeneration') },
+  { id: 'mcp' as TabId, icon: 'server', label: t('settings.tabs.mcp') },
   { id: 'memory' as TabId, icon: 'brain', label: t('settings.tabs.memory') },
   { id: 'notifications' as TabId, icon: 'bell', label: t('settings.tabs.notifications') },
   { id: 'secrets' as TabId, icon: 'key', label: t('settings.tabs.secrets') },
