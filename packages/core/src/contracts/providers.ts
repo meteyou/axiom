@@ -539,6 +539,7 @@ export function isCompatApiType(value: unknown): value is CompatApiTypeContract 
 type CompatFieldKind = 'boolean' | 'number' | 'object' | 'array' | readonly string[]
 
 const SESSION_AFFINITY_FORMATS = ['openai', 'openai-nosession', 'openrouter'] as const
+const PROMPT_CACHE_KEY_MODES = ['auto', 'enabled', 'disabled'] as const
 
 /**
  * pi-ai `compat` options per wire API, mirroring `OpenAICompletionsCompat`,
@@ -556,9 +557,11 @@ export const MODEL_COMPAT_FIELDS: Record<CompatApiTypeContract, Record<string, C
     maxTokensField: ['max_completion_tokens', 'max_tokens'],
     requiresToolResultName: 'boolean',
     requiresAssistantAfterToolResult: 'boolean',
+    requiresNonNullAssistantContent: 'boolean',
+    requiresToolsWithToolHistory: 'boolean',
     requiresThinkingAsText: 'boolean',
     requiresReasoningContentOnAssistantMessages: 'boolean',
-    thinkingFormat: ['openai', 'openrouter', 'deepseek', 'together', 'baseten', 'zai', 'qwen', 'chat-template', 'qwen-chat-template', 'string-thinking', 'ant-ling'],
+    thinkingFormat: ['openai', 'openrouter', 'deepseek', 'ant-ling', 'together', 'baseten', 'zai', 'qwen', 'chat-template', 'qwen-chat-template', 'string-thinking'],
     chatTemplateKwargs: 'object',
     chatTemplateArgs: 'object',
     openRouterRouting: 'object',
@@ -573,6 +576,7 @@ export const MODEL_COMPAT_FIELDS: Record<CompatApiTypeContract, Record<string, C
     cacheControlFormat: ['anthropic'],
     sendSessionAffinityHeaders: 'boolean',
     sessionAffinityFormat: SESSION_AFFINITY_FORMATS,
+    promptCacheKeyMode: PROMPT_CACHE_KEY_MODES,
     supportsLongCacheRetention: 'boolean',
     vllmPriority: 'number',
   },
@@ -580,6 +584,7 @@ export const MODEL_COMPAT_FIELDS: Record<CompatApiTypeContract, Record<string, C
     supportsDeveloperRole: 'boolean',
     supportsMidConvoSystemMessages: 'boolean',
     sessionAffinityFormat: SESSION_AFFINITY_FORMATS,
+    promptCacheKeyMode: PROMPT_CACHE_KEY_MODES,
     supportsLongCacheRetention: 'boolean',
     supportsStrictMode: 'boolean',
     supportsOpenAIGrammarTools: 'boolean',
@@ -602,6 +607,7 @@ export const MODEL_COMPAT_FIELDS: Record<CompatApiTypeContract, Record<string, C
     supportsMidConvoEffort: 'boolean',
     supportsMidConvoSystemMessages: 'boolean',
     supportsMidConvoToolChanges: 'boolean',
+    supportsMessageThreads: 'boolean',
     allowedFallbackModels: 'array',
   },
 }

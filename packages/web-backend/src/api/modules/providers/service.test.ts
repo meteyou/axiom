@@ -277,7 +277,7 @@ describe('refreshModelCatalogs', () => {
     addOAuthProvider({
       name: 'Claude Max',
       providerType: 'anthropic-oauth',
-      enabledModels: ['claude-sonnet-4-5', 'claude-retired-1'],
+      enabledModels: ['claude-sonnet-4-6', 'claude-retired-1'],
       oauthCredentials: { access: 'a', refresh: 'r', expires: Date.now() + 60_000 },
     })
     addProvider({ name: 'Local', providerType: 'custom-openai-completions', baseUrl: 'http://localhost:1234/v1', enabledModels: ['x'] })

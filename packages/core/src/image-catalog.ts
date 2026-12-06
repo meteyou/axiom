@@ -113,9 +113,16 @@ const LOCAL_IMAGE_CATALOGS: Record<string, ImageModel<ImageApi>[]> = {
   'openai-codex': [CODEX_IMAGE_MODEL],
 }
 
+// OpenRouter serves every image model on `/images`, also the ones pi-ai routes
+// through `/chat/completions`. Live-listed and custom ids carry no endpoint
+// info, so one API for all keeps every OpenRouter image model on the same path.
+function toDispatchableImageModel(model: ImageModel<ImageApi>): ImageModel<ImageApi> {
+  return model.api === 'openrouter-chat-images' ? { ...model, api: 'openrouter-images' } : model
+}
+
 function getBuiltinImageCatalog(piAiProvider: string | null | undefined): ImageModel<ImageApi>[] {
   if (!piAiProvider) return []
-  return getBuiltinImageModels(piAiProvider as BuiltinProvider) as ImageModel<ImageApi>[]
+  return (getBuiltinImageModels(piAiProvider as BuiltinProvider) as ImageModel<ImageApi>[]).map(toDispatchableImageModel)
 }
 
 /**
