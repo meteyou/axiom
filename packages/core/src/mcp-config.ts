@@ -18,11 +18,18 @@ export interface McpStdioServerEntry {
   description?: string
 }
 
+/** Pre-registered OAuth client of an HTTP server; its secret lives in the credential store. */
+export interface McpOAuthClientConfig {
+  clientId?: string
+  scope?: string
+}
+
 export interface McpHttpServerEntry {
   name: string
   kind: 'http'
   url: string
   headers: Record<string, string>
+  oauth?: McpOAuthClientConfig
   enabled: boolean
   /** Per-request timeout in milliseconds. */
   timeoutMs?: number
@@ -34,6 +41,18 @@ export type McpServerEntry = McpStdioServerEntry | McpHttpServerEntry
 const PLACEHOLDER = /\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g
 
 /** Placeholder names referenced in `env` (stdio) or `headers` (HTTP) values, in first-use order. */
+/** OAuth applies to HTTP servers that configure no `Authorization` header. */
+export function mcpServerUsesOAuth(server: McpServerEntry): server is McpHttpServerEntry {
+  return server.kind === 'http' && !Object.keys(server.headers).some(key => key.toLowerCase() === 'authorization')
+}
+
+function oauthClientConfig(raw: { clientId?: string; scope?: string } | undefined): McpOAuthClientConfig | undefined {
+  const clientId = raw?.clientId?.trim()
+  const scope = raw?.scope?.trim()
+  if (!clientId && !scope) return undefined
+  return { ...(clientId ? { clientId } : {}), ...(scope ? { scope } : {}) }
+}
+
 export function mcpServerPlaceholders(server: McpServerEntry): string[] {
   const values = Object.values(server.kind === 'stdio' ? server.env : server.headers)
   const names = new Set<string>()
@@ -113,7 +132,8 @@ export function parseMcpServers(raw: unknown, logger: Pick<typeof console, 'warn
       ...(config.description ? { description: config.description } : {}),
     }
     if (result.kind === 'http') {
-      entries.push({ name, kind: 'http', url: result.config.url, headers: { ...values }, ...common })
+      const oauth = oauthClientConfig(result.config.oauth)
+      entries.push({ name, kind: 'http', url: result.config.url, headers: { ...values }, ...(oauth ? { oauth } : {}), ...common })
       continue
     }
     entries.push({
@@ -143,6 +163,8 @@ export interface McpHttpServerInput {
   kind: 'http'
   url: string
   headers: Record<string, string>
+  /** `undefined` keeps the stored client, `null` removes it. */
+  oauth?: McpOAuthClientConfig | null
   enabled: boolean
   description?: string
 }
@@ -225,6 +247,12 @@ export function saveMcpServer(
     const description = input.description.trim()
     if (description) preserved.description = description
   }
+  if (isHttpInput(input) && input.oauth !== undefined) {
+    delete preserved.oauth
+    const oauth = oauthClientConfig(input.oauth ?? undefined)
+    if (oauth) preserved.oauth = oauth
+  }
+  if (!isHttpInput(input)) delete preserved.oauth
   const entry: Record<string, unknown> = isHttpInput(input)
     ? { ...preserved, url: input.url, headers: input.headers, enabled: input.enabled }
     : {
