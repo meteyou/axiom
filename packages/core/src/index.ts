@@ -396,12 +396,14 @@ export {
   parseMcpServers,
   applyMcpPlaceholders,
   mcpServerPlaceholders,
+  mcpServerUsesOAuth,
   saveMcpServer,
   setMcpServerEnabled,
 } from './mcp-config.js'
-export type { McpHttpServerEntry, McpHttpServerInput, McpServerEntry, McpServerInput, McpStdioServerEntry, McpStdioServerInput } from './mcp-config.js'
+export type { McpHttpServerEntry, McpHttpServerInput, McpOAuthClientConfig, McpServerEntry, McpServerInput, McpStdioServerEntry, McpStdioServerInput } from './mcp-config.js'
 export {
   MCP_GLOBAL_OWNER,
+  MCP_NEEDS_SIGN_IN_TEXT,
   McpConnectionManager,
   McpServerUnavailableError,
   getMcpConnectionManager,
@@ -419,12 +421,26 @@ export {
   MCP_CREDENTIALS_FILE,
   deleteMcpCredentials,
   getMcpPlaceholderStatus,
+  loadMcpOAuthClientSecret,
   loadMcpPlaceholderValues,
   renameMcpCredentials,
+  setMcpOAuthClientSecret,
   resolveMcpCredential,
   setMcpPlaceholderValues,
 } from './mcp-credential-store.js'
 export type { McpPlaceholderStatus, McpResolvedCredential } from './mcp-credential-store.js'
+export {
+  MCP_OAUTH_CLIENT_NAME,
+  MCP_OAUTH_LOOPBACK_REDIRECT_URL,
+  completeMcpOAuthSignIn,
+  createMcpOAuthStore,
+  mcpOAuthResponseFromUrl,
+  startMcpOAuthSignIn,
+  deleteMcpOAuthState,
+  hasMcpOAuthTokens,
+  mcpOAuthSettings,
+} from './mcp-oauth.js'
+export type { McpOAuthAuthorization, McpOAuthSignInOptions, McpOAuthSignInStart } from './mcp-oauth.js'
 export { createMcpAgentTool, createMcpScriptToolSource } from './mcp-tools.js'
 export { buildMcpServersSection, MCP_SERVER_DESCRIPTION_MAX_CHARS, MCP_SERVERS_SECTION_MAX_CHARS } from './mcp-prompt-section.js'
 export {

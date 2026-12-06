@@ -1,11 +1,14 @@
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createHash } from 'node:crypto'
-import { McpClient, McpHttpError, StdioTransport, StreamableHttpTransport } from '@earendil-works/pi-mcp'
-import type { McpTransport, Tool as McpTool } from '@earendil-works/pi-mcp'
-import { applyMcpPlaceholders, loadMcpServers } from './mcp-config.js'
+import { McpAuthRequiredError, McpClient, McpHttpError, StdioTransport, StreamableHttpTransport } from '@earendil-works/pi-mcp'
+import type { AuthProvider, McpTransport, Tool as McpTool } from '@earendil-works/pi-mcp'
+import { createMcpAuthProvider, McpOAuthAuthorizationRequiredError } from '@earendil-works/pi-mcp/oauth'
+import type { McpAuthProvider, McpOAuthServerStore, OAuthChallenge } from '@earendil-works/pi-mcp/oauth'
+import { applyMcpPlaceholders, loadMcpServers, mcpServerUsesOAuth } from './mcp-config.js'
 import type { McpServerEntry } from './mcp-config.js'
 import { resolveMcpCredential } from './mcp-credential-store.js'
+import { createMcpOAuthStore, MCP_OAUTH_CLIENT_NAME, mcpOAuthSettings } from './mcp-oauth.js'
 import { getWorkspaceDir } from './workspace.js'
 
 export const MCP_GLOBAL_OWNER = 'global'
@@ -18,7 +21,9 @@ const TRANSIENT_HTTP_STATUSES = new Set([408, 425, 429, 500, 502, 503, 504])
 /** `global` or a user id. */
 export type McpCredentialOwner = string
 
-export type McpConnectionState = 'connecting' | 'connected' | 'disconnected' | 'failed' | 'needs_credential'
+export type McpConnectionState = 'connecting' | 'connected' | 'disconnected' | 'failed' | 'needs_credential' | 'needs_sign_in'
+
+export const MCP_NEEDS_SIGN_IN_TEXT = 'needs sign-in'
 
 export interface McpCredentialResolution {
   complete: boolean
@@ -52,7 +57,14 @@ export interface McpConnectionManagerOptions {
   /** Waits between connect attempts after a transient HTTP or network error. */
   connectRetryDelaysMs?: number[]
   /** Builds the transport for a server with placeholders filled in; tests substitute in-memory transports. */
-  createTransport?: (server: McpServerEntry, owner: McpCredentialOwner, onStderr: (chunk: string) => void) => McpTransport
+  createTransport?: (
+    server: McpServerEntry,
+    owner: McpCredentialOwner,
+    onStderr: (chunk: string) => void,
+    authProvider?: AuthProvider,
+  ) => McpTransport
+  /** OAuth state of an HTTP server without an `Authorization` header; defaults to the owner's credential store. */
+  oauthStore?: (server: McpServerEntry, owner: McpCredentialOwner) => McpOAuthServerStore
   connectTimeoutMs?: number
   /** Workspace of a credential owner; relative `cwd` values and the reported root resolve against it. */
   resolveWorkspace?: (owner: McpCredentialOwner) => string
@@ -68,6 +80,8 @@ interface Slot {
   credentialKey?: string
   pending?: Promise<McpConnection>
   connection?: McpConnection
+  authProvider?: McpAuthProvider
+  challenge?: OAuthChallenge
   closed?: boolean
 }
 
@@ -155,8 +169,8 @@ export class McpConnectionManager {
       },
       err => {
         if (current.pending === pending) current.pending = undefined
-        current.state = 'failed'
-        current.error = errorText(err)
+        current.state = isAuthRequired(err) && mcpServerUsesOAuth(server) ? 'needs_sign_in' : 'failed'
+        current.error = current.state === 'needs_sign_in' ? MCP_NEEDS_SIGN_IN_TEXT : errorText(err)
         throw new McpServerUnavailableError(serverName, current.error)
       },
     )
@@ -187,6 +201,24 @@ export class McpConnectionManager {
       ...(slot?.stderr ? { stderrTail: slot.stderr } : {}),
       ...(slot?.connection?.instructions ? { instructions: slot.connection.instructions } : {}),
       tools: slot?.state === 'connected' ? (slot.connection?.tools ?? []) : [],
+    }
+  }
+
+  /** The last `WWW-Authenticate` challenge of an OAuth server, for a sign-in to use. */
+  getSignInChallenge(serverName: string, owner: McpCredentialOwner = MCP_GLOBAL_OWNER): OAuthChallenge | undefined {
+    return this.slots.get(slotKey(serverName, owner))?.challenge
+  }
+
+  /** Close one connection, for example after a sign-in or sign-out; `global` connections reconnect in the background. */
+  async reconnect(serverName: string, owner: McpCredentialOwner = MCP_GLOBAL_OWNER): Promise<void> {
+    const key = slotKey(serverName, owner)
+    const slot = this.slots.get(key)
+    if (slot) {
+      this.slots.delete(key)
+      await this.closeSlot(slot)
+    }
+    if (owner === MCP_GLOBAL_OWNER && !this.closed && this.getEnabledServers().some(server => server.name === serverName)) {
+      this.connect(serverName, owner).catch(err => this.options.logger?.warn?.(`[mcp] ${errorText(err)}`))
     }
   }
 
@@ -236,6 +268,7 @@ export class McpConnectionManager {
     slot.connection = undefined
     slot.state = 'disconnected'
     await connection?.client.close()
+    await slot.authProvider?.settled()
   }
 
   private resolveCredential(server: McpServerEntry, owner: McpCredentialOwner): McpCredentialResolution {
@@ -256,15 +289,31 @@ export class McpConnectionManager {
     }
   }
 
+  private createAuthProvider(slot: Slot, serverUrl: string): McpAuthProvider {
+    const { server, owner } = slot
+    const store = this.options.oauthStore?.(server, owner) ?? createMcpOAuthStore(server.name, owner)
+    return createMcpAuthProvider({
+      serverUrl,
+      store,
+      clientName: MCP_OAUTH_CLIENT_NAME,
+      settings: () => (server.kind === 'http' ? mcpOAuthSettings(server) : {}),
+      onChallenge: challenge => {
+        slot.challenge = challenge
+      },
+    })
+  }
+
   private async openOnce(slot: Slot, resolved: McpServerEntry): Promise<McpConnection> {
     const { server, owner } = slot
     const workspace = (this.options.resolveWorkspace ?? (() => getWorkspaceDir()))(owner)
     const onStderr = (chunk: string): void => {
       slot.stderr = (slot.stderr + chunk).slice(-STDERR_TAIL_CHARS)
     }
+    const authProvider = mcpServerUsesOAuth(resolved) ? this.createAuthProvider(slot, resolved.url) : undefined
+    slot.authProvider = authProvider
     const transport = this.options.createTransport
-      ? this.options.createTransport(resolved, owner, onStderr)
-      : createTransport(resolved, workspace, onStderr)
+      ? this.options.createTransport(resolved, owner, onStderr, authProvider)
+      : createTransport(resolved, workspace, onStderr, authProvider)
     const requestTimeoutMs = server.timeoutMs ?? MCP_DEFAULT_REQUEST_TIMEOUT_MS
     const client = new McpClient({
       name: 'Axiom',
@@ -301,8 +350,15 @@ export class McpConnectionManager {
   }
 }
 
-function createTransport(server: McpServerEntry, workspace: string, onStderr: (chunk: string) => void): McpTransport {
-  if (server.kind === 'http') return new StreamableHttpTransport({ url: server.url, headers: server.headers })
+function createTransport(
+  server: McpServerEntry,
+  workspace: string,
+  onStderr: (chunk: string) => void,
+  authProvider?: AuthProvider,
+): McpTransport {
+  if (server.kind === 'http') {
+    return new StreamableHttpTransport({ url: server.url, headers: server.headers, ...(authProvider ? { authProvider } : {}) })
+  }
   return new StdioTransport({
     command: server.command,
     args: server.args,
@@ -311,6 +367,15 @@ function createTransport(server: McpServerEntry, workspace: string, onStderr: (c
     stderr: 'pipe',
     onStderr,
   })
+}
+
+function isAuthRequired(err: unknown): boolean {
+  for (let current = err; current; current = (current as { cause?: unknown }).cause) {
+    if (current instanceof McpOAuthAuthorizationRequiredError) return true
+    if (current instanceof McpAuthRequiredError) return true
+    if (current instanceof McpHttpError && current.status === 401) return true
+  }
+  return false
 }
 
 function isTransientConnectError(err: unknown): boolean {
