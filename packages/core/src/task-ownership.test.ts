@@ -258,7 +258,7 @@ describe('task ownership', () => {
 
       expect(seenScopes).toEqual(['alice'])
       const call = agentCalls[0]
-      expect(call.initialState.tools.map(t => t.name)).toEqual(['tool_for_alice'])
+      expect(call.initialState.tools.map(t => t.name)).toEqual(['tool_for_alice', 'codemode'])
       expect(call.initialState.systemPrompt).toContain(path.join(workspaceDir, 'alice'))
       expect(call.initialState.systemPrompt).toContain(path.join(dataDir, 'users', 'alice', 'PROFILE.md'))
       expect(call.initialState.systemPrompt).toContain('the wiki, MEMORY.md and skills are shared with everyone')

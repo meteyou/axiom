@@ -1452,7 +1452,7 @@ describe('TaskRunner', () => {
       await new Promise(resolve => setTimeout(resolve, 100))
 
       expect(capturedOptions).toBeTruthy()
-      expect(capturedOptions!.initialState.tools.map(tool => tool.name)).toEqual(['file_read', 'file_write'])
+      expect(capturedOptions!.initialState.tools.map(tool => tool.name)).toEqual(['file_read', 'file_write', 'codemode'])
 
       runnerWithTools.dispose()
     })
@@ -1592,7 +1592,6 @@ describe('TaskRunner', () => {
 
     async function startAndCapture(
       triggerType: 'user' | 'agent' | 'cronjob' | 'heartbeat' | 'consolidation',
-      codemodeTasksEnabled: boolean | undefined,
       overrides?: TaskOverrides,
     ): Promise<Captured> {
       const { Agent } = await import('@earendil-works/pi-agent-core')
@@ -1621,7 +1620,6 @@ describe('TaskRunner', () => {
         tools: [] as unknown as TaskRunnerOptions['tools'],
         onTaskComplete: () => {},
         sessionManager,
-        ...(codemodeTasksEnabled !== undefined ? { codemodeTasksEnabled } : {}),
       })
 
       const task = store.create({ name: 'Codemode Task', prompt: 'Do work', triggerType })
@@ -1634,60 +1632,36 @@ describe('TaskRunner', () => {
 
     const toolNames = (captured: Captured) => captured.initialState.tools.map(t => t.name)
 
-    it('gives a codemode tool to a task when the global switch is on', async () => {
-      const captured = await startAndCapture('user', true)
-      expect(toolNames(captured)).toContain('codemode')
-    })
-
-    it('applies codemode to every non-consolidation trigger when the switch is on', async () => {
+    it('gives a codemode tool to every non-consolidation trigger by default', async () => {
       for (const triggerType of ['user', 'agent', 'cronjob', 'heartbeat'] as const) {
-        const captured = await startAndCapture(triggerType, true)
+        const captured = await startAndCapture(triggerType)
         expect(toolNames(captured), triggerType).toContain('codemode')
       }
     })
 
-    it('omits the codemode tool when the global switch is off', async () => {
-      const captured = await startAndCapture('user', false)
-      expect(toolNames(captured)).not.toContain('codemode')
-    })
-
-    it('never gives codemode to memory consolidation, even when the switch is on', async () => {
-      const captured = await startAndCapture('consolidation', true)
-      expect(toolNames(captured)).not.toContain('codemode')
+    it('never gives codemode to memory consolidation', async () => {
+      expect(toolNames(await startAndCapture('consolidation'))).not.toContain('codemode')
+      expect(toolNames(await startAndCapture('consolidation', { codemode: 'on' }))).not.toContain('codemode')
     })
 
     it('carries the codemode guideline in the tool description, not in the system prompt', async () => {
-      const on = await startAndCapture('user', true)
-      expect(on.initialState.systemPrompt).not.toContain('<codemode>')
-      const codemodeTool = (on.initialState.tools as AgentTool[]).find(tool => tool.name === 'codemode')
+      const captured = await startAndCapture('user')
+      expect(captured.initialState.systemPrompt).not.toContain('<codemode>')
+      const codemodeTool = (captured.initialState.tools as AgentTool[]).find(tool => tool.name === 'codemode')
       expect(codemodeTool?.description).toContain('Promise.allSettled')
-
-      const off = await startAndCapture('user', false)
-      expect(off.initialState.systemPrompt).not.toContain('Promise.allSettled')
     })
 
-    it('enables codemode via a cronjob override "on" even when the global switch is off', async () => {
-      const captured = await startAndCapture('cronjob', false, { codemode: 'on' })
-      expect(toolNames(captured)).toContain('codemode')
+    it('disables codemode via a cronjob override "off"', async () => {
+      expect(toolNames(await startAndCapture('cronjob', { codemode: 'off' }))).not.toContain('codemode')
     })
 
-    it('disables codemode via a cronjob override "off" even when the global switch is on', async () => {
-      const captured = await startAndCapture('cronjob', true, { codemode: 'off' })
-      expect(toolNames(captured)).not.toContain('codemode')
-    })
-
-    it('falls back to the global switch for a cronjob override of null (inherit)', async () => {
-      expect(toolNames(await startAndCapture('cronjob', true, { codemode: null }))).toContain('codemode')
-      expect(toolNames(await startAndCapture('cronjob', false, { codemode: null }))).not.toContain('codemode')
-    })
-
-    it('never gives codemode to memory consolidation, even with an override "on"', async () => {
-      const captured = await startAndCapture('consolidation', true, { codemode: 'on' })
-      expect(toolNames(captured)).not.toContain('codemode')
+    it('keeps codemode for a cronjob override of "on" or null (inherit)', async () => {
+      expect(toolNames(await startAndCapture('cronjob', { codemode: 'on' }))).toContain('codemode')
+      expect(toolNames(await startAndCapture('cronjob', { codemode: null }))).toContain('codemode')
     })
 
     it('gives memory consolidation the restricted memory tool set instead of the task tools', async () => {
-      const captured = await startAndCapture('consolidation', false)
+      const captured = await startAndCapture('consolidation')
 
       expect(toolNames(captured).sort()).toEqual([
         'chat_history_read', 'file_edit', 'file_list', 'file_read', 'file_search', 'file_stats', 'file_write', 'memory_search',
@@ -1697,7 +1671,7 @@ describe('TaskRunner', () => {
     })
 
     it('keeps the paths block for other background tasks', async () => {
-      const captured = await startAndCapture('user', false)
+      const captured = await startAndCapture('user')
 
       expect(captured.initialState.systemPrompt).toContain('<paths>')
     })
@@ -1757,7 +1731,6 @@ describe('TaskRunner', () => {
         tools,
         onTaskComplete: extra?.onTaskComplete ?? (() => {}),
         sessionManager,
-        codemodeTasksEnabled: true,
         taskEventBus: extra?.taskEventBus,
         ...(extra?.loopDetection ? { loopDetection: extra.loopDetection } : {}),
       })
