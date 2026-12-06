@@ -111,6 +111,7 @@
           "user_profile": "User profile",
           "available_providers": "Providers & models",
           "available_skills": "Skills",
+          "mcp_servers": "MCP servers",
           "paths": "Paths",
           "language": "Language",
           "other": "Other"
@@ -1622,6 +1623,9 @@
       "description": "A stdio server is a local program that Axiom starts with the given command and runs as the Axiom service user. An HTTP server is a remote service reached by URL.",
       "name": "Name",
       "nameHelp": "Letters, digits, \"_\" and \"-\". Tools are named mcp__NAME__TOOL.",
+      "serverDescription": "Description for the agent",
+      "serverDescriptionPlaceholder": "What this server is for, e.g. \"GitHub issues and pull requests of our repos\"",
+      "serverDescriptionHelp": "Shown to the agent in its system prompt so it knows when to use this server. At most 250 characters. Changes apply from the next session.",
       "command": "Command",
       "args": "Arguments",
       "argsHelp": "One argument per line.",

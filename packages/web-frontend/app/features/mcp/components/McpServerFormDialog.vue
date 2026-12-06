@@ -14,6 +14,19 @@
         </div>
 
         <div class="flex flex-col gap-1.5">
+          <Label for="mcp-server-description">{{ $t('mcp.form.serverDescription') }}</Label>
+          <textarea
+            id="mcp-server-description"
+            v-model="form.description"
+            rows="2"
+            maxlength="250"
+            class="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            :placeholder="$t('mcp.form.serverDescriptionPlaceholder')"
+          />
+          <p class="text-xs text-muted-foreground">{{ $t('mcp.form.serverDescriptionHelp') }}</p>
+        </div>
+
+        <div class="flex flex-col gap-1.5">
           <Label>{{ $t('mcp.form.transport') }}</Label>
           <div class="flex gap-2" role="radiogroup" :aria-label="$t('mcp.form.transport')">
             <Button
@@ -184,6 +197,7 @@ const form = reactive({
   url: '',
   headers: [] as { key: string; value: string }[],
   enabled: true,
+  description: '',
 })
 const credentialInputs = reactive<Record<string, string>>({})
 const clearedCredentials = reactive(new Set<string>())
@@ -222,6 +236,7 @@ watch(() => [props.open, props.server] as const, ([isOpen, server]) => {
   form.url = source?.url ?? ''
   form.headers = toRows(source?.headers)
   form.enabled = source?.enabled ?? true
+  form.description = source?.description ?? ''
   for (const key of Object.keys(credentialInputs)) delete credentialInputs[key]
   clearedCredentials.clear()
 }, { immediate: true })
@@ -236,7 +251,7 @@ function toRecord(rows: { key: string; value: string }[]): Record<string, string
 }
 
 function handleSubmit() {
-  const base = { name: form.name.trim(), enabled: form.enabled }
+  const base = { name: form.name.trim(), enabled: form.enabled, description: form.description.trim() }
   const payload: McpServerPayload = form.kind === 'http'
     ? { ...base, kind: 'http', url: form.url.trim(), headers: toRecord(form.headers) }
     : {

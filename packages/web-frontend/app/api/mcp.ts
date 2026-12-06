@@ -27,6 +27,7 @@ export interface McpServer {
 export type McpServerPayload = {
   name: string
   enabled: boolean
+  description: string
 } & (
   | { kind: 'stdio'; command: string; args: string[]; env: Record<string, string>; cwd?: string }
   | { kind: 'http'; url: string; headers: Record<string, string> }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { LEGACY_TOOL_NAMES } from '@axiom/core/contracts'
 import de from '../i18n/locales/de.json'
 import en from '../i18n/locales/en.json'
-import { formatToolName, getToolCallSummary, lookupToolEntry, TOOL_LABEL_MESSAGE_KEYS, toolLabelKey } from './toolNameFormat'
+import { formatToolName, getToolCallSummary, lookupToolEntry, parseMcpToolName, TOOL_LABEL_MESSAGE_KEYS, toolLabelKey } from './toolNameFormat'
 
 const translate = (messages: unknown) => (key: string): string =>
   String(key.split('.').reduce<unknown>((node, part) => (node as Record<string, unknown> | undefined)?.[part], messages) ?? key)
@@ -129,6 +129,12 @@ describe('formatToolName', () => {
     expect(formatToolName('mcp_github_create_issue', {}, t)).toBe('Mcp github create issue')
     expect(formatToolName('Edit', undefined, t)).toBe('Edit')
     expect(formatToolName('WRITE_FILE', undefined, t)).toBe('Write file')
+  })
+
+  it('renders MCP tools as server and tool', () => {
+    expect(formatToolName('mcp__github__create_issue', {}, t)).toBe('github · create_issue')
+    expect(formatToolName('mcp__my_notes__list__all', {}, t)).toBe('my_notes · list__all')
+    expect(parseMcpToolName('mcp__github')).toBeNull()
   })
 
   it('returns the input unchanged when it contains no words', () => {
