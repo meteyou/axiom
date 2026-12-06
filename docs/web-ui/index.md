@@ -31,6 +31,7 @@ The sidebar is the canonical map of the interface. Every entry below has its own
 | [Token Usage](./token-usage)     | Token consumption and estimated cost broken down by provider, model, and time range.       |
 | [Users](./users)                 | Add, remove, and manage local accounts and Telegram-linked users.                          |
 | [Providers](./providers)         | Configure LLM providers and pick the active default model.                                 |
+| [MCP Servers](./mcp)            | Connect MCP servers and see their state and tool count.                                    |
 | [Skills](./skills)               | Install, inspect, and toggle skills. Browse the built-in tool catalog.                     |
 | [Instructions](./instructions)   | Edit `AGENTS.md`, `TASKS.md`, `HEARTBEAT.md`, and `CONSOLIDATION.md` — the agent's behavior rules. |
 | [Settings](../settings/)         | Runtime configuration — provider, scheduler, telegram, voice, secrets, etc.                |
