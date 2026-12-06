@@ -103,6 +103,8 @@ export interface McpUserServer {
   credentialMode: McpCredentialMode
   credentialSource: 'own' | 'shared' | 'none'
   placeholders: McpPlaceholderStatus[]
+  /** The user's own OAuth sign-in; null when the server offers none. */
+  oauth: { signedIn: boolean } | null
   state: McpServerState
   error: string | null
   toolCount: number
@@ -146,5 +148,17 @@ export function useMcpApi() {
   const clearOwnCredentials = (name: string) =>
     apiFetch<{ server: McpUserServer }>(`/api/mcp/me/servers/${encodeURIComponent(name)}/credentials`, { method: 'DELETE' })
 
-  return { listOwnServers, setOwnCredentials, clearOwnCredentials, listServers, createServer, importServers, testServer, updateServer, setEnabled, deleteServer, setCredentials, startSignIn, getSignInStatus, completeSignIn, signOut }
+  const startOwnSignIn = (name: string) =>
+    apiFetch<McpSignInStart>(`/api/mcp/me/servers/${encodeURIComponent(name)}/oauth/start`, { method: 'POST', body: '{}' })
+  const getOwnSignInStatus = (loginId: string) =>
+    apiFetch<McpSignInStatus>(`/api/mcp/me/oauth/status/${encodeURIComponent(loginId)}`)
+  const completeOwnSignIn = (name: string, loginId: string, redirectUrl: string) =>
+    apiFetch<{ server: McpUserServer }>(`/api/mcp/me/servers/${encodeURIComponent(name)}/oauth/complete`, {
+      method: 'POST',
+      body: JSON.stringify({ loginId, redirectUrl }),
+    })
+  const ownSignOut = (name: string) =>
+    apiFetch<{ server: McpUserServer }>(`/api/mcp/me/servers/${encodeURIComponent(name)}/oauth`, { method: 'DELETE' })
+
+  return { listOwnServers, setOwnCredentials, clearOwnCredentials, startOwnSignIn, getOwnSignInStatus, completeOwnSignIn, ownSignOut, listServers, createServer, importServers, testServer, updateServer, setEnabled, deleteServer, setCredentials, startSignIn, getSignInStatus, completeSignIn, signOut }
 }

@@ -1705,6 +1705,7 @@
     "deleteConfirm": "MCP-Server „{name}“ löschen? Die Verbindung wird geschlossen und seine Tools sind nicht mehr verfügbar.",
     "signIn": {
       "action": "Anmelden",
+      "personalDescription": "Anmeldung mit deinem eigenen Konto. Nur du verwendest diese Verbindung.",
       "again": "Erneut anmelden",
       "signOut": "Abmelden",
       "title": "Bei {name} anmelden",

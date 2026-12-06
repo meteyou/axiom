@@ -69,14 +69,33 @@
             </Button>
           </div>
         </form>
+
+        <div v-if="server.oauth" class="flex justify-end gap-2">
+          <Button
+            v-if="server.oauth.signedIn"
+            type="button"
+            variant="outline"
+            size="sm"
+            :disabled="busy === server.name"
+            @click="signOut(server)"
+          >
+            {{ $t('mcp.signIn.signOut') }}
+          </Button>
+          <Button type="button" size="sm" :disabled="busy === server.name" @click="signInTarget = server">
+            {{ $t(server.oauth.signedIn ? 'mcp.signIn.again' : 'mcp.signIn.action') }}
+          </Button>
+        </div>
       </section>
     </div>
+
+    <McpSignInDialog :server="signInTarget" personal @close="signInTarget = null" @signed-in="handleSignedIn" />
   </div>
 </template>
 
 <script setup lang="ts">
 import type { McpUserServer } from '~/api/mcp'
 import { useMcpApi } from '~/api/mcp'
+import McpSignInDialog from './McpSignInDialog.vue'
 import { personalCredentialInputs, personalCredentialPayload } from '../utils/personalServers'
 
 const { t } = useI18n()
@@ -88,6 +107,7 @@ const loading = ref(true)
 const busy = ref<string | null>(null)
 const error = ref<string | null>(null)
 const notice = ref<string | null>(null)
+const signInTarget = ref<McpUserServer | null>(null)
 
 function inputsOf(server: McpUserServer): string[] {
   return personalCredentialInputs(server)
@@ -153,6 +173,29 @@ async function clear(server: McpUserServer) {
   try {
     replace((await mcpApi.clearOwnCredentials(server.name)).server)
     showNotice(t('mcp.personal.cleared'))
+  } catch (err) {
+    error.value = (err as Error).message
+  } finally {
+    busy.value = null
+  }
+}
+
+async function handleSignedIn() {
+  signInTarget.value = null
+  showNotice(t('mcp.signIn.success'))
+  try {
+    servers.value = (await mcpApi.listOwnServers()).servers
+  } catch (err) {
+    error.value = (err as Error).message
+  }
+}
+
+async function signOut(server: McpUserServer) {
+  busy.value = server.name
+  error.value = null
+  try {
+    replace((await mcpApi.ownSignOut(server.name)).server)
+    showNotice(t('mcp.signIn.signedOut'))
   } catch (err) {
     error.value = (err as Error).message
   } finally {

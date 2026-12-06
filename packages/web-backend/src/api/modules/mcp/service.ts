@@ -29,7 +29,7 @@ import {
   mcpUserCredentialStoreOptions,
   resolveMcpCredential,
 } from '@axiom/core'
-import type { UserScope } from '@axiom/core'
+import type { McpCredentialStoreOptions, UserScope } from '@axiom/core'
 import type { McpConnectionManager, McpHttpServerEntry, McpOAuthAuthorization, McpServerEntry } from '@axiom/core'
 import { mapMcpServer, mapMcpTool, mapMcpUserServer } from './mapper.js'
 import type { McpCredentialSource, McpServerView, McpUserServerView } from './mapper.js'
@@ -77,6 +77,9 @@ export class McpSignInNotFoundError extends Error {
 interface SignInSession {
   server: string
   owner: string
+  store: McpCredentialStoreOptions
+  /** The user signing in with their own account; null for the instance sign-in. */
+  user: UserScope | null
   redirectUrl: string
   authorization: McpOAuthAuthorization
   status: 'pending' | 'completed' | 'error'
@@ -92,6 +95,15 @@ export type McpSignInStatus =
   | { status: 'pending' }
   | { status: 'error'; error: string }
   | { status: 'completed'; server: McpServerView }
+
+export type McpUserSignInStartResult =
+  | { status: 'completed'; server: McpUserServerView }
+  | { status: 'pending'; loginId: string; authUrl: string; usesCallback: boolean }
+
+export type McpUserSignInStatus =
+  | { status: 'pending' }
+  | { status: 'error'; error: string }
+  | { status: 'completed'; server: McpUserServerView }
 
 /** Axiom's own callback route when the browser reaches it over HTTPS or on localhost, otherwise null. */
 export function mcpOAuthCallbackUrl(origin: string | null): string | null {
@@ -136,13 +148,35 @@ export function createMcpService(options: McpServiceOptions = {}) {
     return mcpCredentialMode(server) !== 'shared' && mcpServerPlaceholders(server).length > 0
   }
 
+  function acceptsOwnSignIn(server: McpServerEntry): boolean {
+    return mcpCredentialMode(server) !== 'shared' && mcpServerUsesOAuth(server)
+  }
+
   function toUserView(server: McpServerEntry, user: UserScope): McpUserServerView {
     const caller = mcpCallerFor(user)
-    const own = acceptsOwnCredential(server)
-    const resolved = resolveMcpCredential(server, caller)
-    const source: McpCredentialSource = !resolved.complete ? 'none' : resolved.owner === caller ? 'own' : 'shared'
-    const placeholders = own ? getMcpPlaceholderStatus(server, mcpUserCredentialStoreOptions(user.paths)) : []
-    return mapMcpUserServer(server, connections().getConnectionInfo(server.name, caller), placeholders, source)
+    const store = mcpUserCredentialStoreOptions(user.paths)
+    const placeholders = acceptsOwnCredential(server) ? getMcpPlaceholderStatus(server, store) : []
+    const info = connections().getConnectionInfo(server.name, caller)
+    if (!acceptsOwnSignIn(server)) {
+      const resolved = resolveMcpCredential(server, caller)
+      const source: McpCredentialSource = !resolved.complete ? 'none' : resolved.owner === caller ? 'own' : 'shared'
+      return mapMcpUserServer(server, info, placeholders, source, null)
+    }
+    const signedIn = hasMcpOAuthTokens(server.name, store)
+    if (signedIn) return mapMcpUserServer(server, info, placeholders, 'own', { signedIn })
+    if (mcpCredentialMode(server) === 'per_user') {
+      return mapMcpUserServer(server, { ...info, state: 'needs_sign_in', error: undefined, tools: [] }, placeholders, 'none', { signedIn })
+    }
+    return mapMcpUserServer(server, info, placeholders, 'shared', { signedIn })
+  }
+
+  function findOwnSignInServer(name: string): McpHttpServerEntry {
+    const server = findVisible(name)
+    if (!acceptsOwnSignIn(server)) {
+      if (mcpServerUsesOAuth(server)) throw new McpOwnCredentialRefusedError(name)
+      findOAuthServer(name)
+    }
+    return server as McpHttpServerEntry
   }
 
   function findVisible(name: string): McpServerEntry {
@@ -159,10 +193,10 @@ export function createMcpService(options: McpServiceOptions = {}) {
     return server
   }
 
-  function signInOptions(session: Pick<SignInSession, 'server' | 'owner' | 'redirectUrl'>) {
+  function signInOptions(session: Pick<SignInSession, 'server' | 'owner' | 'store' | 'redirectUrl'>) {
     return {
       server: findOAuthServer(session.server),
-      store: createMcpOAuthStore(session.server, session.owner),
+      store: createMcpOAuthStore(session.server, session.owner, session.store),
       redirectUrl: session.redirectUrl,
     }
   }
@@ -188,6 +222,61 @@ export function createMcpService(options: McpServiceOptions = {}) {
     const server = connections().getServers().find(entry => entry.name === name)
     if (!server) throw new McpServerNotFoundError(name)
     return server
+  }
+
+  function dropSessions(name: string, owner: string): void {
+    for (const [id, session] of signInSessions) {
+      if (session.server === name && session.owner === owner) signInSessions.delete(id)
+    }
+  }
+
+  /** `origin` is the origin the browser reached Axiom on; it picks the redirect target. */
+  async function beginSignIn(name: string, origin: string | null, user: UserScope | null) {
+    pruneSignInSessions()
+    const owner = user ? mcpCallerFor(user) : MCP_GLOBAL_OWNER
+    const store = user ? mcpUserCredentialStoreOptions(user.paths) : {}
+    const callbackUrl = mcpOAuthCallbackUrl(origin)
+    const redirectUrl = callbackUrl ?? MCP_OAUTH_LOOPBACK_REDIRECT_URL
+    const base = { server: name, owner, store, user, redirectUrl }
+    let start
+    try {
+      start = await startMcpOAuthSignIn({ ...signInOptions(base), challenge: connections().getSignInChallenge(name, owner) })
+    } catch (err) {
+      if (err instanceof McpServerConfigError || err instanceof McpServerNotFoundError) throw err
+      throw new McpSignInError(`Sign-in failed: ${(err as Error).message}`)
+    }
+    if (start.kind === 'authorized') {
+      await connections().reconnect(name, owner)
+      return { status: 'completed' as const }
+    }
+    dropSessions(name, owner)
+    const loginId = crypto.randomUUID()
+    signInSessions.set(loginId, { ...base, authorization: start, status: 'pending', createdAt: Date.now() })
+    return { status: 'pending' as const, loginId, authUrl: start.authorizationUrl, usesCallback: callbackUrl !== null }
+  }
+
+  function takeSignInStatus(loginId: string, userId: number | null): { status: 'pending' } | { status: 'error'; error: string } | { status: 'completed'; session: SignInSession } {
+    const session = signInSessions.get(loginId)
+    if (!session || (session.user?.id ?? null) !== userId) throw new McpSignInNotFoundError()
+    if (session.status === 'pending') return { status: 'pending' }
+    signInSessions.delete(loginId)
+    if (session.status === 'error') return { status: 'error', error: session.error ?? 'Sign-in failed' }
+    return { status: 'completed', session }
+  }
+
+  async function completePasted(name: string, loginId: string, pastedUrl: string, userId: number | null): Promise<void> {
+    const session = signInSessions.get(loginId)
+    if (!session || session.server !== name || session.status !== 'pending' || (session.user?.id ?? null) !== userId) {
+      throw new McpSignInNotFoundError()
+    }
+    let response
+    try {
+      response = mcpOAuthResponseFromUrl(pastedUrl, session.authorization)
+    } catch (err) {
+      throw new McpServerConfigError(`The pasted URL does not belong to this sign-in: ${(err as Error).message}`, 'invalid')
+    }
+    await finishSignIn(session, response)
+    signInSessions.delete(loginId)
   }
 
   return {
@@ -344,53 +433,45 @@ export function createMcpService(options: McpServiceOptions = {}) {
       return toView(find(name))
     },
 
-    /** `origin` is the origin the browser reached Axiom on; it picks the redirect target. */
+    async startUserSignIn(user: UserScope, name: string, origin: string | null): Promise<McpUserSignInStartResult> {
+      findOwnSignInServer(name)
+      const start = await beginSignIn(name, origin, user)
+      return start.status === 'completed' ? { status: 'completed', server: toUserView(findVisible(name), user) } : start
+    },
+
+    getUserSignInStatus(user: UserScope, loginId: string): McpUserSignInStatus {
+      const result = takeSignInStatus(loginId, user.id)
+      return result.status === 'completed' ? { status: 'completed', server: toUserView(findVisible(result.session.server), user) } : result
+    },
+
+    async completeUserSignIn(user: UserScope, name: string, loginId: string, pastedUrl: string): Promise<McpUserServerView> {
+      findOwnSignInServer(name)
+      await completePasted(name, loginId, pastedUrl, user.id)
+      return toUserView(findVisible(name), user)
+    },
+
+    async userSignOut(user: UserScope, name: string): Promise<McpUserServerView> {
+      findOwnSignInServer(name)
+      const owner = mcpCallerFor(user)
+      deleteMcpOAuthState(name, mcpUserCredentialStoreOptions(user.paths))
+      dropSessions(name, owner)
+      await connections().reconnect(name, owner)
+      return toUserView(findVisible(name), user)
+    },
+
     async startSignIn(name: string, origin: string | null): Promise<McpSignInStartResult> {
-      pruneSignInSessions()
-      const owner = MCP_GLOBAL_OWNER
-      const callbackUrl = mcpOAuthCallbackUrl(origin)
-      const redirectUrl = callbackUrl ?? MCP_OAUTH_LOOPBACK_REDIRECT_URL
-      const base = { server: name, owner, redirectUrl }
-      let start
-      try {
-        start = await startMcpOAuthSignIn({ ...signInOptions(base), challenge: connections().getSignInChallenge(name, owner) })
-      } catch (err) {
-        if (err instanceof McpServerConfigError || err instanceof McpServerNotFoundError) throw err
-        throw new McpSignInError(`Sign-in failed: ${(err as Error).message}`)
-      }
-      if (start.kind === 'authorized') {
-        await connections().reconnect(name, owner)
-        return { status: 'completed', server: toView(find(name)) }
-      }
-      for (const [id, session] of signInSessions) {
-        if (session.server === name && session.owner === owner) signInSessions.delete(id)
-      }
-      const loginId = crypto.randomUUID()
-      signInSessions.set(loginId, { ...base, authorization: start, status: 'pending', createdAt: Date.now() })
-      return { status: 'pending', loginId, authUrl: start.authorizationUrl, usesCallback: callbackUrl !== null }
+      const start = await beginSignIn(name, origin, null)
+      return start.status === 'completed' ? { status: 'completed', server: toView(find(name)) } : start
     },
 
     getSignInStatus(loginId: string): McpSignInStatus {
-      const session = signInSessions.get(loginId)
-      if (!session) throw new McpSignInNotFoundError()
-      if (session.status === 'pending') return { status: 'pending' }
-      signInSessions.delete(loginId)
-      if (session.status === 'error') return { status: 'error', error: session.error ?? 'Sign-in failed' }
-      return { status: 'completed', server: toView(find(session.server)) }
+      const result = takeSignInStatus(loginId, null)
+      return result.status === 'completed' ? { status: 'completed', server: toView(find(result.session.server)) } : result
     },
 
     /** Completes a sign-in with the URL the admin pasted from the browser address bar. */
     async completeSignIn(name: string, loginId: string, pastedUrl: string): Promise<McpServerView> {
-      const session = signInSessions.get(loginId)
-      if (!session || session.server !== name || session.status !== 'pending') throw new McpSignInNotFoundError()
-      let response
-      try {
-        response = mcpOAuthResponseFromUrl(pastedUrl, session.authorization)
-      } catch (err) {
-        throw new McpServerConfigError(`The pasted URL does not belong to this sign-in: ${(err as Error).message}`, 'invalid')
-      }
-      await finishSignIn(session, response)
-      signInSessions.delete(loginId)
+      await completePasted(name, loginId, pastedUrl, null)
       return toView(find(name))
     },
 
@@ -413,9 +494,7 @@ export function createMcpService(options: McpServiceOptions = {}) {
     async signOut(name: string): Promise<McpServerView> {
       findOAuthServer(name)
       deleteMcpOAuthState(name)
-      for (const [id, session] of signInSessions) {
-        if (session.server === name && session.owner === MCP_GLOBAL_OWNER) signInSessions.delete(id)
-      }
+      dropSessions(name, MCP_GLOBAL_OWNER)
       await connections().reconnect(name, MCP_GLOBAL_OWNER)
       return toView(find(name))
     },
