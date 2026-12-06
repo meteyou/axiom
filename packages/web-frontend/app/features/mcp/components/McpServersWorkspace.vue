@@ -123,7 +123,7 @@
 </template>
 
 <script setup lang="ts">
-import type { McpServer, McpServerPayload } from '~/api/mcp'
+import type { McpCredentialValues, McpServer, McpServerPayload } from '~/api/mcp'
 import { useMcpServers } from '../composables/useMcpServers'
 import McpServerFormDialog from './McpServerFormDialog.vue'
 
@@ -145,6 +145,7 @@ onMounted(() => fetchServers())
 defineExpose({ openCreate })
 
 function commandLine(server: McpServer): string {
+  if (server.kind === 'http') return server.url ?? ''
   return [server.command, ...server.args].join(' ')
 }
 
@@ -157,6 +158,7 @@ function stateVariant(server: McpServer): 'success' | 'warning' | 'destructive' 
   if (server.state === 'connected') return 'success'
   if (server.state === 'connecting') return 'warning'
   if (server.state === 'failed') return 'destructive'
+  if (server.state === 'needs_credential') return 'warning'
   return 'muted'
 }
 
@@ -190,14 +192,14 @@ function closeDialog() {
   editingServer.value = null
 }
 
-async function handleSubmit(payload: McpServerPayload) {
+async function handleSubmit(payload: McpServerPayload, credentials: McpCredentialValues) {
   clearMessages()
   actionPending.value = true
   const creating = formMode.value === 'create'
   const ok = creating
-    ? await createServer(payload)
+    ? await createServer(payload, credentials)
     : editingServer.value
-      ? await updateServer(editingServer.value.name, payload)
+      ? await updateServer(editingServer.value.name, payload, credentials)
       : false
   if (ok) {
     closeDialog()

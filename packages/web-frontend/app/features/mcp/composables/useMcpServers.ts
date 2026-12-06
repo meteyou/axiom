@@ -1,4 +1,4 @@
-import type { McpServer, McpServerPayload } from '~/api/mcp'
+import type { McpCredentialValues, McpServer, McpServerPayload } from '~/api/mcp'
 import { useMcpApi } from '~/api/mcp'
 
 const POLL_INTERVAL_MS = 1500
@@ -53,8 +53,14 @@ export function useMcpServers() {
     loading,
     error,
     fetchServers,
-    createServer: (payload: McpServerPayload) => run(() => mcpApi.createServer(payload)),
-    updateServer: (name: string, payload: McpServerPayload) => run(() => mcpApi.updateServer(name, payload)),
+    createServer: (payload: McpServerPayload, credentials: McpCredentialValues = {}) => run(async () => {
+      await mcpApi.createServer(payload)
+      if (Object.keys(credentials).length > 0) await mcpApi.setCredentials(payload.name, credentials)
+    }),
+    updateServer: (name: string, payload: McpServerPayload, credentials: McpCredentialValues = {}) => run(async () => {
+      await mcpApi.updateServer(name, payload)
+      if (Object.keys(credentials).length > 0) await mcpApi.setCredentials(payload.name, credentials)
+    }),
     setEnabled: (name: string, enabled: boolean) => run(() => mcpApi.setEnabled(name, enabled)),
     deleteServer: (name: string) => run(() => mcpApi.deleteServer(name)),
   }
