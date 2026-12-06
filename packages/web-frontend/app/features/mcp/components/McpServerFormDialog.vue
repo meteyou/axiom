@@ -152,7 +152,26 @@
           </div>
         </template>
 
-        <div v-if="placeholders.length > 0" class="flex flex-col gap-3 rounded-lg border border-border p-3">
+        <div class="flex flex-col gap-1.5">
+          <Label>{{ $t('mcp.form.credentialMode') }}</Label>
+          <div class="flex flex-wrap gap-2" role="radiogroup" :aria-label="$t('mcp.form.credentialMode')">
+            <Button
+              v-for="option in MCP_CREDENTIAL_MODES"
+              :key="option"
+              type="button"
+              size="sm"
+              role="radio"
+              :aria-checked="form.credentialMode === option"
+              :variant="form.credentialMode === option ? 'default' : 'outline'"
+              @click="form.credentialMode = option"
+            >
+              {{ $t(`mcp.form.credentialModes.${option}`) }}
+            </Button>
+          </div>
+          <p class="text-xs text-muted-foreground">{{ $t(`mcp.form.credentialModeHelp.${form.credentialMode}`) }}</p>
+        </div>
+
+        <div v-if="placeholders.length > 0 && form.credentialMode === 'shared'" class="flex flex-col gap-3 rounded-lg border border-border p-3">
           <div>
             <Label>{{ $t('mcp.form.credentials') }}</Label>
             <p class="text-xs text-muted-foreground">{{ $t('mcp.form.credentialsHelp') }}</p>
@@ -280,8 +299,8 @@
 </template>
 
 <script setup lang="ts">
-import type { McpCredentialValues, McpServer, McpServerPayload, McpTestResult, McpToolView } from '~/api/mcp'
-import { useMcpApi } from '~/api/mcp'
+import type { McpCredentialMode, McpCredentialValues, McpServer, McpServerPayload, McpTestResult, McpToolView } from '~/api/mcp'
+import { MCP_CREDENTIAL_MODES, useMcpApi } from '~/api/mcp'
 import { isToolHidden, setToolHidden } from '../utils/hiddenTools'
 
 const props = defineProps<{
@@ -314,6 +333,7 @@ const form = reactive({
   oauthScope: '',
   timeout: '' as string | number,
   hiddenTools: '',
+  credentialMode: 'shared' as McpCredentialMode,
 })
 const mcpApi = useMcpApi()
 const testing = ref(false)
@@ -388,6 +408,7 @@ watch(() => [props.open, props.server] as const, ([isOpen, server]) => {
   form.oauthClientSecret = ''
   form.timeout = source?.timeout ?? ''
   form.hiddenTools = source?.hiddenTools.join('\n') ?? ''
+  form.credentialMode = source?.credentialMode ?? 'shared'
   testResult.value = null
   secretCleared.value = false
   for (const key of Object.keys(credentialInputs)) delete credentialInputs[key]
@@ -423,6 +444,7 @@ function buildPayload(): McpServerPayload {
     description: form.description.trim(),
     timeout: form.timeout !== '' && timeout > 0 ? timeout : null,
     hiddenTools: hiddenList.value,
+    credentialMode: form.credentialMode,
   }
   return form.kind === 'http'
     ? { ...base, kind: 'http', url: form.url.trim(), headers: toRecord(form.headers), oauth: oauthPayload() }
@@ -438,6 +460,7 @@ function buildPayload(): McpServerPayload {
 
 function buildCredentials(): McpCredentialValues {
   const credentials: McpCredentialValues = {}
+  if (form.credentialMode !== 'shared') return credentials
   for (const name of placeholders.value) {
     const value = credentialInputs[name]
     if (value) credentials[name] = value

@@ -1,5 +1,9 @@
 export type McpServerState = 'connected' | 'connecting' | 'disconnected' | 'failed' | 'needs_credential' | 'needs_sign_in'
 
+export type McpCredentialMode = 'shared' | 'per_user'
+
+export const MCP_CREDENTIAL_MODES: readonly McpCredentialMode[] = ['shared', 'per_user']
+
 export interface McpPlaceholderStatus {
   name: string
   configured: boolean
@@ -39,6 +43,7 @@ export interface McpServer {
   oauth: McpServerOAuth | null
   enabled: boolean
   description: string | null
+  credentialMode: McpCredentialMode
   state: McpServerState
   error: string | null
   stderrTail: string | null
@@ -56,6 +61,7 @@ export type McpServerPayload = {
   description: string
   timeout: number | null
   hiddenTools: string[]
+  credentialMode: McpCredentialMode
 } & (
   | { kind: 'stdio'; command: string; args: string[]; env: Record<string, string>; cwd?: string }
   | {
@@ -85,6 +91,19 @@ export interface McpImportResult {
   status: 'create' | 'replace' | 'exists' | 'invalid'
   error: string | null
   placeholders: string[]
+}
+
+/** A server as the signed-in user sees it; `placeholders` are only the user's own values. */
+export interface McpUserServer {
+  name: string
+  kind: 'stdio' | 'http'
+  description: string | null
+  credentialMode: McpCredentialMode
+  credentialSource: 'own' | 'shared' | 'none'
+  placeholders: McpPlaceholderStatus[]
+  state: McpServerState
+  error: string | null
+  toolCount: number
 }
 
 export function useMcpApi() {
@@ -119,5 +138,11 @@ export function useMcpApi() {
   const signOut = (name: string) =>
     apiFetch<{ server: McpServer }>(`/api/mcp/servers/${encodeURIComponent(name)}/oauth`, { method: 'DELETE' })
 
-  return { listServers, createServer, importServers, testServer, updateServer, setEnabled, deleteServer, setCredentials, startSignIn, getSignInStatus, completeSignIn, signOut }
+  const listOwnServers = () => apiFetch<{ servers: McpUserServer[] }>('/api/mcp/me/servers')
+  const setOwnCredentials = (name: string, values: McpCredentialValues) =>
+    apiFetch<{ server: McpUserServer }>(`/api/mcp/me/servers/${encodeURIComponent(name)}/credentials`, { method: 'PUT', body: JSON.stringify({ values }) })
+  const clearOwnCredentials = (name: string) =>
+    apiFetch<{ server: McpUserServer }>(`/api/mcp/me/servers/${encodeURIComponent(name)}/credentials`, { method: 'DELETE' })
+
+  return { listOwnServers, setOwnCredentials, clearOwnCredentials, listServers, createServer, importServers, testServer, updateServer, setEnabled, deleteServer, setCredentials, startSignIn, getSignInStatus, completeSignIn, signOut }
 }
