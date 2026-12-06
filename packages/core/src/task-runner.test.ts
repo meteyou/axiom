@@ -17,6 +17,11 @@ import { releaseProviderSession } from './pi-models.js'
 import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
+import { createInMemoryTransportPair } from '@earendil-works/pi-mcp/testing'
+import type { JsonRpcMessage } from '@earendil-works/pi-mcp'
+import { McpConnectionManager, setMcpConnectionManager } from './mcp-connection-manager.js'
+import type { McpServerEntry } from './mcp-config.js'
+import { resolveMcpCredential, setMcpOwnerStoreLookup, setMcpPlaceholderValues } from './mcp-credential-store.js'
 
 // Mock estimateCost to avoid needing a real model
 vi.mock('./provider-config.js', async (importOriginal) => {
@@ -1674,6 +1679,119 @@ describe('TaskRunner', () => {
       const captured = await startAndCapture('user')
 
       expect(captured.initialState.systemPrompt).toContain('<paths>')
+    })
+  })
+
+  describe('MCP servers of background runs', () => {
+    let mcpRoot: string
+    let manager: McpConnectionManager
+
+    function fakeTransport(token: string) {
+      const { client, server } = createInMemoryTransportPair()
+      server.onMessage(message => {
+        const msg = message as { id?: number; method?: string; params?: Record<string, unknown> }
+        if (msg.id === undefined || !msg.method) return
+        const result = msg.method === 'initialize'
+          ? { protocolVersion: (msg.params?.protocolVersion as string) ?? '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'f', version: '1' } }
+          : msg.method === 'tools/list'
+            ? { tools: [{ name: 'whoami', description: 'Who am I', inputSchema: { type: 'object' } }] }
+            : msg.method === 'tools/call' ? { content: [{ type: 'text', text: `token=${token}` }] } : {}
+        void server.send({ jsonrpc: '2.0', id: msg.id, result } as JsonRpcMessage)
+      })
+      void server.start()
+      return client
+    }
+
+    const mcpServer = (name: string, credentialMode?: 'per_user' | 'per_user_or_shared'): McpServerEntry => (
+      { name, kind: 'stdio', command: 'fake', args: [], env: { TOKEN: '${TOKEN}' }, enabled: true, ...(credentialMode ? { credentialMode } : {}) }
+    )
+
+    beforeEach(() => {
+      mcpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'axiom-task-mcp-'))
+      const globalDir = path.join(mcpRoot, 'global')
+      setMcpOwnerStoreLookup(id => ({ dir: path.join(mcpRoot, `user-${id}`) }))
+      for (const name of ['s', 'p', 'o']) {
+        setMcpPlaceholderValues(name, { TOKEN: `global-${name}` }, { dir: globalDir })
+      }
+      manager = new McpConnectionManager({
+        loadServers: () => [mcpServer('s'), mcpServer('p', 'per_user'), mcpServer('o', 'per_user_or_shared')],
+        resolveCredential: (entry, caller) => resolveMcpCredential(entry, caller, { dir: globalDir }),
+        createTransport: resolved => fakeTransport(resolved.kind === 'stdio' ? (resolved.env.TOKEN ?? 'none') : 'none'),
+        resolveWorkspace: () => mcpRoot,
+        connectTimeoutMs: 1000,
+      })
+      setMcpConnectionManager(manager)
+    })
+
+    afterEach(async () => {
+      setMcpConnectionManager(null)
+      setMcpOwnerStoreLookup(null)
+      await manager.close()
+      fs.rmSync(mcpRoot, { recursive: true, force: true })
+    })
+
+    function addUser(name: string): number {
+      const id = Number(db.prepare("INSERT INTO users (username, password_hash, role) VALUES (?, 'h', 'user')").run(name).lastInsertRowid)
+      setMcpPlaceholderValues('p', { TOKEN: `${name}-p` }, { dir: path.join(mcpRoot, `user-${id}`) })
+      setMcpPlaceholderValues('o', { TOKEN: `${name}-o` }, { dir: path.join(mcpRoot, `user-${id}`) })
+      return id
+    }
+
+    async function runAs(triggerType: 'user' | 'cronjob' | 'heartbeat', ownerUserId?: number) {
+      let captured: { initialState: { tools: AgentTool[]; systemPrompt: string; model: unknown } } | null = null
+      vi.mocked(MockedAgent as unknown as ReturnType<typeof vi.fn>).mockImplementationOnce((options: unknown) => {
+        captured = options as typeof captured
+        return {
+          subscribe: vi.fn(() => () => {}),
+          prompt: vi.fn(() => new Promise<void>(() => {})),
+          abort: vi.fn(),
+          state: { messages: [] as unknown[], tools: captured!.initialState.tools, model: captured!.initialState.model },
+        }
+      })
+      const runner = new TaskRunner({
+        db,
+        buildModel: () => ({} as ReturnType<TaskRunnerOptions['buildModel']>),
+        getApiKey: async () => 'test-key',
+        tools: [],
+        onTaskComplete: () => {},
+        sessionManager,
+      })
+      const task = store.create({ name: 'MCP Task', prompt: 'Do work', triggerType, ...(ownerUserId ? { ownerUserId } : {}) })
+      await runner.startTask(task, mockProvider)
+      const { systemPrompt, tools } = captured!.initialState
+      const codemode = tools.find(tool => tool.name === 'codemode')!
+      const call = async (server: string) => {
+        const result = await codemode.execute('c', { code: `try { const r = await tools.mcp__${server}__whoami({}); return r.content[0].text } catch (e) { return 'unavailable' }` })
+        return (result.content ?? []).map(block => (block as { text?: string }).text ?? '').join('')
+      }
+      const results = { s: await call('s'), p: await call('p'), o: await call('o') }
+      runner.dispose()
+      return { systemPrompt, results }
+    }
+
+    it('uses the owner\'s servers and credentials for tasks, cronjobs and heartbeats', async () => {
+      const alice = addUser('alice')
+      const bob = addUser('bob')
+      for (const triggerType of ['user', 'cronjob', 'heartbeat'] as const) {
+        const a = await runAs(triggerType, alice)
+        expect(a.results.s, triggerType).toContain('token=global-s')
+        expect(a.results.p, triggerType).toContain('token=alice-p')
+        expect(a.results.o, triggerType).toContain('token=alice-o')
+        expect(a.systemPrompt).toContain('mcp__p')
+        const b = await runAs(triggerType, bob)
+        expect(b.results.p, triggerType).toContain('token=bob-p')
+        expect(b.results.o, triggerType).toContain('token=bob-o')
+      }
+    })
+
+    it('gives a run without a user shared and own-or-shared servers with the global credential and no per_user server', async () => {
+      const { systemPrompt, results } = await runAs('user')
+      expect(results.s).toContain('token=global-s')
+      expect(results.o).toContain('token=global-o')
+      expect(results.p).toContain('unavailable')
+      expect(systemPrompt).toContain('- mcp__s')
+      expect(systemPrompt).toContain('- mcp__o')
+      expect(systemPrompt).not.toContain('- mcp__p')
     })
   })
 
