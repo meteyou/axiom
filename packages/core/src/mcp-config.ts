@@ -218,7 +218,14 @@ function serversOf(content: Record<string, unknown>): Record<string, unknown> {
 export function saveMcpServer(
   name: string,
   input: McpServerInput,
-  options: { previousName?: string; configDir?: string } = {},
+  options: {
+    previousName?: string
+    configDir?: string
+    /** Fields to keep instead of those of the stored entry, e.g. unknown fields of an imported entry. */
+    baseEntry?: Record<string, unknown>
+    /** Validate without writing. */
+    dryRun?: boolean
+  } = {},
 ): McpServerEntry {
   const content = readMcpConfigFile(options.configDir)
   const servers = { ...serversOf(content) }
@@ -239,7 +246,7 @@ export function saveMcpServer(
     }
   }
 
-  const base = previousName !== undefined ? servers[previousName] : undefined
+  const base = options.baseEntry ?? (previousName !== undefined ? servers[previousName] : undefined)
   const preserved = base && typeof base === 'object' && !Array.isArray(base) ? { ...(base as Record<string, unknown>) } : {}
   for (const field of TRANSPORT_FIELDS) delete preserved[field]
   if (input.description !== undefined) {
@@ -277,7 +284,7 @@ export function saveMcpServer(
     else next[key] = value
   }
   if (previousName === undefined) next[name] = entry
-  writeMcpConfigFile({ ...content, mcpServers: next }, options.configDir)
+  if (!options.dryRun) writeMcpConfigFile({ ...content, mcpServers: next }, options.configDir)
 
   const parsed = parseMcpServers({ mcpServers: { [name]: entry } })[0]
   if (!parsed) throw new McpServerConfigError(`MCP server "${name}" is invalid`, 'invalid')

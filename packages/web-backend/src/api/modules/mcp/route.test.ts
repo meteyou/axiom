@@ -237,4 +237,54 @@ describe('MCP routes', () => {
       expect(res.body.error).toMatch(/SSE.*streamable HTTP/)
     }
   })
+
+  describe('import', () => {
+    const snippet = JSON.stringify({
+      mcpServers: {
+        files: { command: 'fake', env: { TOKEN: '${FILES_TOKEN}', LITERAL: 'abc' }, autoApprove: ['read'] },
+        web: { type: 'http', url: 'https://example.com/mcp', headers: { Authorization: 'Bearer literal' } },
+        broken: { args: ['x'] },
+        old: { url: 'https://example.com/sse' },
+      },
+    })
+
+    it('refuses invalid JSON and a missing mcpServers object', async () => {
+      const bad = await call('POST', '/servers/import', { snippet: '{ nope' })
+      expect(bad.status).toBe(400)
+      expect(bad.body.error).toMatch(/not valid JSON/)
+      const missing = await call('POST', '/servers/import', { snippet: '{"servers": {}}' })
+      expect(missing.status).toBe(400)
+      expect(missing.body.error).toMatch(/"mcpServers" object/)
+    })
+
+    it('previews without writing, then creates the valid entries', async () => {
+      const preview = await call('POST', '/servers/import', { snippet, dryRun: true })
+      expect(preview.status).toBe(200)
+      const results = preview.body.results as Record<string, unknown>[]
+      expect(results.map(r => [r.name, r.status])).toEqual([['files', 'create'], ['web', 'create'], ['broken', 'invalid'], ['old', 'invalid']])
+      expect(results[2]!.error).toMatch(/command is required/)
+      expect(results[3]!.error).toMatch(/SSE/)
+      expect(fs.existsSync(configFile())).toBe(false)
+
+      const done = await call('POST', '/servers/import', { snippet })
+      expect((done.body.results as Record<string, unknown>[])[0]).toMatchObject({ status: 'create', placeholders: ['FILES_TOKEN'] })
+      const stored = JSON.parse(fs.readFileSync(configFile(), 'utf-8')).mcpServers
+      expect(Object.keys(stored)).toEqual(['files', 'web'])
+      expect(stored.files).toMatchObject({ autoApprove: ['read'], env: { TOKEN: '${FILES_TOKEN}', LITERAL: 'abc' } })
+      expect(stored.web.headers).toEqual({ Authorization: 'Bearer literal' })
+      const list = await call('GET', '/servers')
+      const files = list.body.servers!.find(s => s.name === 'files')!
+      expect(files.placeholders).toEqual([expect.objectContaining({ name: 'FILES_TOKEN', configured: false })])
+    })
+
+    it('reports existing names and replaces them only when confirmed', async () => {
+      await call('POST', '/servers', { name: 'files', command: 'other' })
+      const first = await call('POST', '/servers/import', { snippet })
+      expect((first.body.results as Record<string, unknown>[])[0]).toMatchObject({ name: 'files', status: 'exists' })
+      expect(JSON.parse(fs.readFileSync(configFile(), 'utf-8')).mcpServers.files.command).toBe('other')
+      const second = await call('POST', '/servers/import', { snippet, replace: ['files'] })
+      expect((second.body.results as Record<string, unknown>[])[0]).toMatchObject({ name: 'files', status: 'replace' })
+      expect(JSON.parse(fs.readFileSync(configFile(), 'utf-8')).mcpServers.files.command).toBe('fake')
+    })
+  })
 })
