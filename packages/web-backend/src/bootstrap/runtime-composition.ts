@@ -6,6 +6,7 @@ import {
   buildModel,
   createScopedTools,
   getBootstrapAdminId,
+  getMcpConnectionManager,
   migrateLegacyUserProfiles,
   migrateLegacyVoiceSettings,
   resolveUserPaths,
@@ -398,6 +399,9 @@ export async function createRuntimeComposition(options: RuntimeCompositionOption
     logger.log(`[axiom] Moved legacy profiles into personal folders: ${movedProfiles.join(', ')}`)
   }
   migrateLegacyVoiceSettings(logger)
+
+  const mcpConnections = getMcpConnectionManager()
+  mcpConnections.warmUp()
 
   logger.log('[axiom] Injecting global secrets into environment...')
   injectSecretsIntoEnv()
@@ -1428,6 +1432,7 @@ export async function createRuntimeComposition(options: RuntimeCompositionOption
       agentHeartbeatService.stop()
       uploadCleanupService.stop()
       taskRuntime.schedules.stop()
+      await mcpConnections.close()
 
       unregisterTelegramEmailApproval?.()
       unregisterTelegramEmailApproval = null

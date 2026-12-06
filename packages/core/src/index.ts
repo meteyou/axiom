@@ -384,8 +384,26 @@ export type {
   CodemodeNestedCallObserver,
   CodemodeNestedCallSnapshot,
   NamespacedAgentTool,
+  ScriptToolSource,
 } from './codemode-tool.js'
 export type { ToolNamespace } from './tool-search.js'
+export { MCP_CONFIG_FILE, getMcpConfigPath, loadMcpServers, parseMcpServers } from './mcp-config.js'
+export type { McpServerEntry, McpStdioServerEntry } from './mcp-config.js'
+export {
+  MCP_GLOBAL_OWNER,
+  McpConnectionManager,
+  McpServerUnavailableError,
+  getMcpConnectionManager,
+  setMcpConnectionManager,
+} from './mcp-connection-manager.js'
+export type {
+  McpConnection,
+  McpConnectionInfo,
+  McpConnectionManagerOptions,
+  McpConnectionState,
+  McpCredentialOwner,
+} from './mcp-connection-manager.js'
+export { createMcpAgentTool, createMcpScriptToolSource } from './mcp-tools.js'
 export {
   TURN_ERROR_KIND,
   buildTurnErrorMetadata,
