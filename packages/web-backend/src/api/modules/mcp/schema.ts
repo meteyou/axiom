@@ -2,7 +2,11 @@ import { MCP_SERVER_DESCRIPTION_MAX_CHARS, type McpServerInput } from '@axiom/co
 
 export type ParseResult<T> = { ok: true; value: T } | { ok: false; error: string }
 
-export type McpServerBody = McpServerInput & { name: string }
+export type McpServerBody = McpServerInput & {
+  name: string
+  /** `undefined` keeps the stored secret, `null` clears it. */
+  oauthClientSecret?: string | null
+}
 
 const SERVER_NAME = /^[A-Za-z0-9_-]+$/
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/
@@ -69,7 +73,33 @@ function parseHttpServer(name: string, b: Record<string, unknown>, enabled: bool
       headers[key] = value
     }
   }
-  return { ok: true, value: { name, kind: 'http', url, headers, enabled } }
+  if (b.oauth === undefined) return { ok: true, value: { name, kind: 'http', url, headers, enabled } }
+  if (b.oauth === null) return { ok: true, value: { name, kind: 'http', url, headers, oauth: null, oauthClientSecret: null, enabled } }
+  if (typeof b.oauth !== 'object' || Array.isArray(b.oauth)) return { ok: false, error: 'oauth must be an object' }
+  const oauth = b.oauth as Record<string, unknown>
+  for (const field of ['clientId', 'scope'] as const) {
+    if (oauth[field] !== undefined && oauth[field] !== null && typeof oauth[field] !== 'string') {
+      return { ok: false, error: `oauth.${field} must be a string` }
+    }
+  }
+  if (oauth.clientSecret !== undefined && oauth.clientSecret !== null && typeof oauth.clientSecret !== 'string') {
+    return { ok: false, error: 'oauth.clientSecret must be a string' }
+  }
+  const clientId = typeof oauth.clientId === 'string' ? oauth.clientId.trim() : ''
+  const scope = typeof oauth.scope === 'string' ? oauth.scope.trim() : ''
+  const clientSecret = !clientId ? null : oauth.clientSecret === undefined ? undefined : (oauth.clientSecret as string | null) || null
+  return {
+    ok: true,
+    value: {
+      name,
+      kind: 'http',
+      url,
+      headers,
+      oauth: clientId || scope ? { ...(clientId ? { clientId } : {}), ...(scope ? { scope } : {}) } : null,
+      ...(clientSecret !== undefined ? { oauthClientSecret: clientSecret } : {}),
+      enabled,
+    },
+  }
 }
 
 function parseStdioServer(name: string, b: Record<string, unknown>, enabled: boolean): ParseResult<McpServerBody> {
@@ -127,4 +157,13 @@ export function parseCredentialBody(body: unknown): ParseResult<Record<string, s
     result[key] = value === '' ? null : value
   }
   return { ok: true, value: result }
+}
+
+export function parseSignInCompleteBody(body: unknown): ParseResult<{ loginId: string; redirectUrl: string }> {
+  const b = toRecord(body)
+  const loginId = typeof b.loginId === 'string' ? b.loginId.trim() : ''
+  const redirectUrl = typeof b.redirectUrl === 'string' ? b.redirectUrl.trim() : ''
+  if (!loginId) return { ok: false, error: 'loginId is required' }
+  if (!redirectUrl) return { ok: false, error: 'redirectUrl is required' }
+  return { ok: true, value: { loginId, redirectUrl } }
 }
