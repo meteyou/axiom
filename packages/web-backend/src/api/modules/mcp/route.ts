@@ -17,6 +17,10 @@ export function createMcpRouter(options: McpRouterOptions = {}): Router {
 
   router.use(jwtMiddleware)
 
+  router.get('/me/servers', controller.listOwnServers)
+  router.put('/me/servers/:name/credentials', controller.setOwnCredentials)
+  router.delete('/me/servers/:name/credentials', controller.clearOwnCredentials)
+
   // A stdio server is arbitrary command execution, so management is admin-only without exception.
   router.use((req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     if (req.user?.role !== 'admin') {

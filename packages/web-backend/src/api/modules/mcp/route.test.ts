@@ -307,4 +307,97 @@ describe('MCP routes', () => {
       expect(JSON.parse(fs.readFileSync(configFile(), 'utf-8')).mcpServers.files.command).toBe('fake')
     })
   })
+
+  describe('own credentials', () => {
+    let otherToken: string
+
+    beforeAll(() => {
+      db.prepare("INSERT OR IGNORE INTO users (id, username, password_hash, role) VALUES (3, 'other', 'x', 'user')").run()
+      otherToken = generateAccessToken({ userId: 3, username: 'other', role: 'user' })
+    })
+
+    beforeEach(() => {
+      fs.rmSync(path.join(tempDataDir, 'users'), { recursive: true, force: true })
+      fs.rmSync(path.join(tempDataDir, 'config', 'mcp-credentials.own.json'), { force: true })
+    })
+
+    async function setup() {
+      expect((await call('POST', '/servers', { name: 'personal', command: 'fake', env: { TOKEN: '${TOKEN}' }, credentialMode: 'per_user' })).status).toBe(201)
+      await call('POST', '/servers', { name: 'team', command: 'fake', env: { TOKEN: '${TOKEN}' } })
+      await call('PUT', '/servers/team/credentials', { values: { TOKEN: 'team-secret-1' } })
+      await call('PUT', '/servers/personal/credentials', { values: { TOKEN: 'admin-default-1' } })
+      await call('POST', '/servers', { name: 'off', command: 'fake', enabled: false })
+    }
+
+    it('stores the credential mode and rejects unknown modes', async () => {
+      await setup()
+      const list = await call('GET', '/servers')
+      expect(list.body.servers!.find(s => s.name === 'personal')!.credentialMode).toBe('per_user')
+      expect(list.body.servers!.find(s => s.name === 'team')!.credentialMode).toBe('shared')
+      expect((await call('POST', '/servers', { name: 'x', command: 'fake', credentialMode: 'bogus' })).status).toBe(400)
+    })
+
+    it('lists visible servers with mode and state for every user', async () => {
+      await setup()
+      const { status, body } = await call('GET', '/me/servers', undefined, userToken)
+      expect(status).toBe(200)
+      expect(body.servers!.map(s => s.name)).toEqual(['personal', 'team'])
+      const personal = body.servers!.find(s => s.name === 'personal')!
+      expect(personal).toMatchObject({ credentialMode: 'per_user', credentialSource: 'none', state: 'needs_credential' })
+      expect(personal.placeholders).toEqual([{ name: 'TOKEN', configured: false, maskedValue: '' }])
+      expect(personal.error).toMatch(/Settings → MCP/)
+      const team = body.servers!.find(s => s.name === 'team')!
+      expect(team).toMatchObject({ credentialMode: 'shared', credentialSource: 'shared', placeholders: [] })
+      expect(JSON.stringify(body)).not.toMatch(/team-secret|admin-default/)
+    })
+
+    it('sets and clears own values, separately per user, and connects with them', async () => {
+      await setup()
+      const set = await call('PUT', '/me/servers/personal/credentials', { values: { TOKEN: 'user-secret-123' } }, userToken)
+      expect(set.status).toBe(200)
+      expect(set.body.server).toMatchObject({ credentialSource: 'own', placeholders: [{ name: 'TOKEN', configured: true, maskedValue: expect.any(String) }] })
+      expect(JSON.stringify(set.body)).not.toContain('user-secret-123')
+      const stored = fs.readFileSync(path.join(tempDataDir, 'users', 'user', 'mcp-credentials.json'), 'utf-8')
+      expect(stored).not.toContain('user-secret-123')
+      await manager.connect('personal', '2')
+      expect(manager.getConnectionInfo('personal', '2')).toMatchObject({ owner: '2', state: 'connected' })
+
+      const other = await call('GET', '/me/servers', undefined, otherToken)
+      expect(other.body.servers!.find(s => s.name === 'personal')).toMatchObject({ credentialSource: 'none', placeholders: [{ name: 'TOKEN', configured: false, maskedValue: '' }] })
+      const admin = await call('GET', '/servers')
+      const adminView = JSON.stringify(admin.body)
+      expect(adminView).not.toContain('user-secret')
+      expect(adminView).not.toContain(set.body.server!.placeholders && (set.body.server!.placeholders as { maskedValue: string }[])[0]!.maskedValue)
+
+      const cleared = await call('DELETE', '/me/servers/personal/credentials', undefined, userToken)
+      expect(cleared.body.server).toMatchObject({ credentialSource: 'none', state: 'needs_credential' })
+      expect(manager.getConnectionInfo('personal', '2').state).toBe('needs_credential')
+    })
+
+    it('stores the bootstrap admin\'s own values apart from the defaults', async () => {
+      await setup()
+      await call('PUT', '/me/servers/personal/credentials', { values: { TOKEN: 'admin-own' } })
+      const admin = await call('GET', '/servers')
+      expect(admin.body.servers!.find(s => s.name === 'personal')!.placeholders).toEqual([expect.objectContaining({ configured: true })])
+      expect(fs.existsSync(path.join(tempDataDir, 'config', 'mcp-credentials.own.json'))).toBe(true)
+      const own = await call('GET', '/me/servers')
+      expect(own.body.servers!.find(s => s.name === 'personal')!.credentialSource).toBe('own')
+    })
+
+    it('refuses own credentials for shared, disabled, unknown servers and unknown placeholders', async () => {
+      await setup()
+      const shared = await call('PUT', '/me/servers/team/credentials', { values: { TOKEN: 'x' } }, userToken)
+      expect(shared.status).toBe(403)
+      expect((await call('DELETE', '/me/servers/team/credentials', undefined, userToken)).status).toBe(403)
+      expect((await call('PUT', '/me/servers/off/credentials', { values: {} }, userToken)).status).toBe(404)
+      expect((await call('PUT', '/me/servers/nope/credentials', { values: {} }, userToken)).status).toBe(404)
+      expect((await call('PUT', '/me/servers/personal/credentials', { values: { OTHER: 'x' } }, userToken)).status).toBe(400)
+      expect(fs.existsSync(path.join(tempDataDir, 'users', 'user', 'mcp-credentials.json'))).toBe(false)
+    })
+
+    it('keeps admin management closed to users', async () => {
+      expect((await call('GET', '/servers', undefined, userToken)).status).toBe(403)
+      expect((await call('GET', '/me/servers', undefined, userToken)).status).toBe(200)
+    })
+  })
 })

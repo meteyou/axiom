@@ -2,7 +2,9 @@ import type { Response } from 'express'
 import type { AuthenticatedRequest } from '../../../auth.js'
 import type { Request } from 'express'
 import { parseCredentialBody, parseMcpImportBody, parseEnabledBody, parseMcpServerBody, parseMcpTestBody, parseSignInCompleteBody } from './schema.js'
-import { McpServerConfigError, McpServerNotFoundError, McpSignInError, McpSignInNotFoundError } from './service.js'
+import { resolveUserScope } from '@axiom/core'
+import type { Database, UserScope } from '@axiom/core'
+import { McpOwnCredentialRefusedError, McpServerConfigError, McpServerNotFoundError, McpSignInError, McpSignInNotFoundError } from './service.js'
 import type { McpService } from './service.js'
 
 const CONFIG_ERROR_STATUS: Record<McpServerConfigError['code'], number> = {
@@ -14,6 +16,10 @@ const CONFIG_ERROR_STATUS: Record<McpServerConfigError['code'], number> = {
 function handleError(res: Response, err: unknown, fallback: string): void {
   if (err instanceof McpServerConfigError) {
     res.status(CONFIG_ERROR_STATUS[err.code]).json({ error: err.message })
+    return
+  }
+  if (err instanceof McpOwnCredentialRefusedError) {
+    res.status(403).json({ error: err.message })
     return
   }
   if (err instanceof McpSignInError) {
@@ -44,9 +50,51 @@ function callbackPage(title: string, message: string): string {
     + `<body style="font-family:sans-serif;max-width:32rem;margin:4rem auto"><h1>${escapeHtml(title)}</h1><p>${escapeHtml(message)}</p></body></html>`
 }
 
+function currentUser(req: AuthenticatedRequest, res: Response): UserScope | null {
+  const db = req.app?.locals?.db as Database | undefined
+  const user = db && req.user ? resolveUserScope(db, req.user.userId) : null
+  if (!user) res.status(401).json({ error: 'Unknown user' })
+  return user
+}
+
 export function createMcpController(service: McpService) {
 
   return {
+    listOwnServers(req: AuthenticatedRequest, res: Response): void {
+      const user = currentUser(req, res)
+      if (!user) return
+      try {
+        res.json({ servers: service.listUserServers(user) })
+      } catch (err) {
+        handleError(res, err, 'Failed to list MCP servers')
+      }
+    },
+
+    async setOwnCredentials(req: AuthenticatedRequest, res: Response): Promise<void> {
+      const parsed = parseCredentialBody(req.body)
+      if (!parsed.ok) {
+        res.status(400).json({ error: parsed.error })
+        return
+      }
+      const user = currentUser(req, res)
+      if (!user) return
+      try {
+        res.json({ server: await service.setUserCredentials(user, String(req.params.name), parsed.value) })
+      } catch (err) {
+        handleError(res, err, 'Failed to update your MCP credentials')
+      }
+    },
+
+    async clearOwnCredentials(req: AuthenticatedRequest, res: Response): Promise<void> {
+      const user = currentUser(req, res)
+      if (!user) return
+      try {
+        res.json({ server: await service.clearUserCredentials(user, String(req.params.name)) })
+      } catch (err) {
+        handleError(res, err, 'Failed to remove your MCP credentials')
+      }
+    },
+
     listServers(_req: AuthenticatedRequest, res: Response): void {
       try {
         res.json({ servers: service.listServers() })
