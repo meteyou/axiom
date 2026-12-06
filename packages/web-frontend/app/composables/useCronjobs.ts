@@ -2,9 +2,6 @@ import type { SettingsThinkingLevel } from '@axiom/core/contracts'
 
 export type CronjobActionType = 'task' | 'injection'
 
-/** `null` = inherit the global background-task codemode setting. */
-export type CronjobCodemode = 'on' | 'off'
-
 export interface Cronjob {
   id: string
   name: string
@@ -20,7 +17,6 @@ export interface Cronjob {
   attachedSkills: string[] | null
   /** `null` = background default at run time. */
   thinkingLevel: SettingsThinkingLevel | null
-  codemode: CronjobCodemode | null
   ownerUserId: number | null
   ownerUsername: string | null
   lastRunAt: string | null
@@ -70,7 +66,6 @@ export interface CronjobFormData {
   systemPromptOverride?: string | null
   attachedSkills?: string[] | null
   thinkingLevel?: SettingsThinkingLevel | null
-  codemode?: CronjobCodemode | null
 }
 
 export function useCronjobs() {

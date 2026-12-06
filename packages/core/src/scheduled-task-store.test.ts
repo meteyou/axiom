@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import BetterSqlite3 from 'better-sqlite3'
 import { initDatabase } from './database.js'
-import { ScheduledTaskStore, migrateScheduledTaskToolOverrides } from './scheduled-task-store.js'
+import { ScheduledTaskStore, migrateScheduledTaskCodemodeOverrides, migrateScheduledTaskToolOverrides } from './scheduled-task-store.js'
 import type { Database } from './database.js'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -202,27 +202,44 @@ describe('ScheduledTaskStore', () => {
     })
   })
 
-  describe('codemode', () => {
-    it('defaults to null (inherit) when not set', () => {
-      const task = store.create({ name: 'Job', prompt: 'x', schedule: '0 9 * * *' })
-      expect(task.codemode).toBeNull()
-      expect(store.getById(task.id)!.codemode).toBeNull()
+  describe('codemode override migration', () => {
+    function createStored(codemode: string | null, toolsOverride: string | null) {
+      const task = store.create({ name: 'Job', prompt: 'x', schedule: '0 9 * * *', toolsOverride })
+      db.prepare('UPDATE scheduled_tasks SET codemode = ? WHERE id = ?').run(codemode, task.id)
+      return task.id
+    }
+    const rowOf = (id: string) => db.prepare('SELECT tools_override, tools_override_version, codemode FROM scheduled_tasks WHERE id = ?')
+      .get(id) as { tools_override: string | null; tools_override_version: number | null; codemode: string | null }
+
+    function migrateQuietly() {
+      const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+      try { migrateScheduledTaskCodemodeOverrides(db) } finally { log.mockRestore() }
+    }
+
+    it('adds codemode to the disabled tools of "off" cronjobs, with or without a prior override', () => {
+      const withList = createStored('off', JSON.stringify(['shell']))
+      const withoutList = createStored('off', null)
+      migrateQuietly()
+      expect(rowOf(withList)).toEqual({ tools_override: JSON.stringify(['shell', 'codemode']), tools_override_version: 2, codemode: null })
+      expect(rowOf(withoutList)).toEqual({ tools_override: JSON.stringify(['codemode']), tools_override_version: 2, codemode: null })
     })
 
-    it('creates with an explicit override and reads it back', () => {
-      const on = store.create({ name: 'On', prompt: 'x', schedule: '0 9 * * *', codemode: 'on' })
-      expect(on.codemode).toBe('on')
-      expect(store.getById(on.id)!.codemode).toBe('on')
-
-      const off = store.create({ name: 'Off', prompt: 'x', schedule: '0 9 * * *', codemode: 'off' })
-      expect(store.getById(off.id)!.codemode).toBe('off')
+    it('leaves the tool lists of "on" and inherit cronjobs unchanged', () => {
+      const on = createStored('on', JSON.stringify(['shell']))
+      const inherit = createStored(null, null)
+      migrateQuietly()
+      expect(rowOf(on).tools_override).toBe(JSON.stringify(['shell']))
+      expect(rowOf(inherit).tools_override).toBeNull()
     })
 
-    it('updates and resets the override', () => {
-      const task = store.create({ name: 'Job', prompt: 'x', schedule: '0 9 * * *' })
-      expect(store.update(task.id, { codemode: 'on' })!.codemode).toBe('on')
-      expect(store.update(task.id, { codemode: 'off' })!.codemode).toBe('off')
-      expect(store.update(task.id, { codemode: null })!.codemode).toBeNull()
+    it('is idempotent across restarts', () => {
+      const off = createStored('off', JSON.stringify(['codemode']))
+      migrateQuietly()
+      migrateQuietly()
+      expect(rowOf(off).tools_override).toBe(JSON.stringify(['codemode']))
+      store.update(off, { toolsOverride: null })
+      migrateQuietly()
+      expect(rowOf(off).tools_override).toBeNull()
     })
   })
 
@@ -257,7 +274,6 @@ describe('ScheduledTaskStore', () => {
         const rows = new ScheduledTaskStore(migrated).list()
         expect(rows).toHaveLength(1)
         expect(rows[0].id).toBe('legacy-1')
-        expect(rows[0].codemode).toBeNull()
         migrated.close()
 
         // A second init on the same file must not fail or duplicate the column.

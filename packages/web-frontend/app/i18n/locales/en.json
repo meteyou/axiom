@@ -1501,12 +1501,7 @@
       "systemPromptPlaceholder": "You are a background task agent. Your task: ...\n\nLeave empty to use the default system prompt.",
       "thinkingLevel": "Thinking level",
       "thinkingLevelDefault": "Default (background thinking level)",
-      "thinkingLevelHelp": "Reasoning effort of the task agent on each run. Only levels the selected model supports are offered.",
-      "codemode": "Scripted tool calls (codemode)",
-      "codemodeInherit": "Default (on)",
-      "codemodeOn": "On",
-      "codemodeOff": "Off",
-      "codemodeHelp": "Whether the task agent can batch and chain tool calls in a JavaScript script. Default means on. Tool overrides still apply inside scripts."
+      "thinkingLevelHelp": "Reasoning effort of the task agent on each run. Only levels the selected model supports are offered."
     },
     "badges": {
       "customTools": "custom tools",
