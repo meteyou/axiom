@@ -1705,6 +1705,7 @@
     "deleteConfirm": "Delete the MCP server \"{name}\"? Its connection is closed and its tools are no longer available.",
     "signIn": {
       "action": "Sign in",
+      "personalDescription": "Sign in with your own account. Only you use this connection.",
       "again": "Sign in again",
       "signOut": "Sign out",
       "title": "Sign in to {name}",

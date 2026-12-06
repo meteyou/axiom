@@ -12,7 +12,7 @@ export function createMcpRouter(options: McpRouterOptions = {}): Router {
   const router = Router()
   const controller = createMcpController(createMcpService(options))
 
-  // The authorization server redirects the browser here without an Axiom token; the `state` ties it to a sign-in an admin started.
+  // The authorization server redirects the browser here without an Axiom token; the `state` ties it to a pending sign-in.
   router.get('/oauth/callback', controller.oauthCallback)
 
   router.use(jwtMiddleware)
@@ -20,6 +20,10 @@ export function createMcpRouter(options: McpRouterOptions = {}): Router {
   router.get('/me/servers', controller.listOwnServers)
   router.put('/me/servers/:name/credentials', controller.setOwnCredentials)
   router.delete('/me/servers/:name/credentials', controller.clearOwnCredentials)
+  router.post('/me/servers/:name/oauth/start', controller.startOwnSignIn)
+  router.post('/me/servers/:name/oauth/complete', controller.completeOwnSignIn)
+  router.delete('/me/servers/:name/oauth', controller.ownSignOut)
+  router.get('/me/oauth/status/:loginId', controller.getOwnSignInStatus)
 
   // A stdio server is arbitrary command execution, so management is admin-only without exception.
   router.use((req: AuthenticatedRequest, res: Response, next: NextFunction) => {

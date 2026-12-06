@@ -68,6 +68,8 @@ export function mapMcpUserServer(
   info: McpConnectionInfo,
   placeholders: McpPlaceholderStatus[],
   credentialSource: McpCredentialSource,
+  /** The user's own OAuth sign-in; null when the server offers none. */
+  oauth: { signedIn: boolean } | null,
 ) {
   return {
     name: server.name,
@@ -76,6 +78,7 @@ export function mapMcpUserServer(
     credentialMode: mcpCredentialMode(server),
     credentialSource,
     placeholders,
+    oauth,
     state: info.state,
     error: info.error ? info.error.slice(0, MAX_ERROR_LENGTH) : null,
     toolCount: info.tools.filter(tool => !isMcpToolHidden(server.hiddenTools, tool.name)).length,
