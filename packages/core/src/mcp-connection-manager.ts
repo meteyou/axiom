@@ -438,6 +438,9 @@ function needsCredentialText(server: McpServerEntry, missing: string[]): string 
   if (mcpCredentialMode(server) === 'per_user') {
     return `needs your own credential${detail}; set it under ${MCP_SETTINGS_TAB_HINT}`
   }
+  if (mcpCredentialMode(server) === 'per_user_or_shared') {
+    return `needs credential${detail}; set your own under ${MCP_SETTINGS_TAB_HINT} or ask an admin for the shared one`
+  }
   return `needs credential${detail}`
 }
 
