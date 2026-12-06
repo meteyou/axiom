@@ -5,7 +5,7 @@ import { getConfigDir } from './config.js'
 
 export const MCP_CONFIG_FILE = 'mcp-servers.json'
 
-export const MCP_CREDENTIAL_MODES = ['shared', 'per_user'] as const
+export const MCP_CREDENTIAL_MODES = ['shared', 'per_user', 'per_user_or_shared'] as const
 export type McpCredentialMode = typeof MCP_CREDENTIAL_MODES[number]
 
 export function isMcpCredentialMode(value: unknown): value is McpCredentialMode {

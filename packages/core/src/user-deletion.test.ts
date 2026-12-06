@@ -13,6 +13,7 @@ import { saveContextCompaction } from './compaction-store.js'
 import { saveContextCompactionNotice } from './context-compaction-notice.js'
 import { markWorkspaceProvisioned } from './user-scope.js'
 import { advanceFactExtractionCursor } from './fact-extraction-cursor-store.js'
+import { MCP_CREDENTIALS_FILE, loadMcpPlaceholderValues, setMcpPlaceholderValues } from './mcp-credential-store.js'
 
 describe('purgeUserData', () => {
   let db: Database
@@ -97,6 +98,20 @@ describe('purgeUserData', () => {
     purgeUserData(db, 2)
 
     expect(db.prepare('SELECT session_id FROM fact_extraction_cursors').all()).toEqual([{ session_id: 's1' }])
+  })
+
+  it('removes the MCP credentials of a user that is already soft-deleted', () => {
+    db.prepare("INSERT INTO users (id, username, password_hash, role) VALUES (3, 'bob', 'h', 'user')").run()
+    const alice = { dir: path.join(dir, 'users', 'alice') }
+    const bob = { dir: path.join(dir, 'users', 'bob') }
+    setMcpPlaceholderValues('s', { TOKEN: 'a' }, alice)
+    setMcpPlaceholderValues('s', { TOKEN: 'b' }, bob)
+    db.prepare("UPDATE users SET deleted_at = datetime('now') WHERE id = 2").run()
+
+    purgeUserData(db, 2)
+
+    expect(fs.existsSync(path.join(alice.dir, MCP_CREDENTIALS_FILE))).toBe(false)
+    expect(loadMcpPlaceholderValues('s', bob)).toEqual({ TOKEN: 'b' })
   })
 })
 

@@ -21,6 +21,8 @@ export interface McpCredentialStoreOptions {
 
 type OwnerStoreLookup = (owner: string) => McpCredentialStoreOptions | null
 let ownerStoreLookup: OwnerStoreLookup = () => null
+type OwnerStoreList = () => Array<{ owner: string; store: McpCredentialStoreOptions }>
+let ownerStoreList: OwnerStoreList = () => []
 
 /** Maps a user id to that user's credential store; registered once the database is open. */
 export function setMcpOwnerStoreLookup(lookup: OwnerStoreLookup | null): void {
@@ -29,6 +31,11 @@ export function setMcpOwnerStoreLookup(lookup: OwnerStoreLookup | null): void {
 
 export function mcpUserCredentialStoreOptions(paths: { userDir: string | null }): McpCredentialStoreOptions {
   return paths.userDir ? { dir: paths.userDir } : { fileName: MCP_OWN_CREDENTIALS_FILE }
+}
+
+/** Lists the personal credential stores of all users; registered once the database is open. */
+export function setMcpOwnerStoreList(list: OwnerStoreList | null): void {
+  ownerStoreList = list ?? (() => [])
 }
 
 /** Store of a credential owner, or null for an unknown user. */
@@ -161,6 +168,38 @@ export function deleteMcpCredentials(server: string, options: McpCredentialStore
   writeFile(content, options)
 }
 
+/** Removes a server's credentials from the `global` store and from every user's store. */
+export function deleteMcpCredentialsEverywhere(server: string, globalStore: McpCredentialStoreOptions = {}): void {
+  deleteMcpCredentials(server, globalStore)
+  for (const { store } of ownerStoreList()) deleteMcpCredentials(server, store)
+}
+
+/** Moves a server's credentials to its new name in the `global` store and in every user's store. */
+export function renameMcpCredentialsEverywhere(from: string, to: string, globalStore: McpCredentialStoreOptions = {}): void {
+  renameMcpCredentials(from, to, globalStore)
+  for (const { store } of ownerStoreList()) renameMcpCredentials(from, to, store)
+}
+
+/** Removes a user's whole personal MCP credential file. */
+export function deleteAllMcpCredentials(options: McpCredentialStoreOptions): void {
+  fs.rmSync(credentialsPath(options), { force: true })
+}
+
+/** Whether a store holds a complete own credential for the server (all placeholders, or an OAuth sign-in). */
+export function hasCompleteMcpCredential(server: McpServerEntry, options: McpCredentialStoreOptions): boolean {
+  const placeholders = mcpServerPlaceholders(server)
+  if (placeholders.length > 0) {
+    const stored = loadMcpPlaceholderValues(server.name, options)
+    return placeholders.every(name => !!stored[name])
+  }
+  return mcpServerUsesOAuth(server) && !!readFile(options).servers[server.name]?.oauth
+}
+
+/** How many users have set a complete own credential for the server; never reveals values. */
+export function countMcpOwnCredentials(server: McpServerEntry): number {
+  return ownerStoreList().filter(({ store }) => hasCompleteMcpCredential(server, store)).length
+}
+
 export function renameMcpCredentials(from: string, to: string, options: McpCredentialStoreOptions = {}): void {
   if (from === to) return
   const content = readFile(options)
@@ -193,7 +232,8 @@ function collect(placeholders: string[], stored: Record<string, string>) {
 /**
  * Which credential applies to a server for a caller (`global` or a user id):
  * `shared` uses `global`; `per_user` only the caller's own credential, so it is
- * unavailable without a user. A server without placeholders and OAuth is always `global`.
+ * unavailable without a user; `per_user_or_shared` the caller's own credential
+ * when complete, else `global`. A server without placeholders and OAuth is always `global`.
  */
 export function resolveMcpCredential(
   server: McpServerEntry,
@@ -201,14 +241,17 @@ export function resolveMcpCredential(
   globalStore: McpCredentialStoreOptions = {},
 ): McpResolvedCredential {
   const placeholders = mcpServerPlaceholders(server)
-  const personal = mcpCredentialMode(server) === 'per_user' && (placeholders.length > 0 || mcpServerUsesOAuth(server))
-  if (!personal) {
-    const stored = placeholders.length > 0 ? loadMcpPlaceholderValues(server.name, globalStore) : {}
-    const { values, missing } = collect(placeholders, stored)
-    return { owner: MCP_GLOBAL_CREDENTIAL_OWNER, complete: missing.length === 0, missing, values }
-  }
+  const mode = mcpCredentialMode(server)
+  const hasCredential = placeholders.length > 0 || mcpServerUsesOAuth(server)
   const store = caller === MCP_GLOBAL_CREDENTIAL_OWNER ? null : ownerStoreLookup(caller)
-  const stored = store && placeholders.length > 0 ? loadMcpPlaceholderValues(server.name, store) : {}
+  const own = (): McpResolvedCredential => {
+    const stored = store && placeholders.length > 0 ? loadMcpPlaceholderValues(server.name, store) : {}
+    const { values, missing } = collect(placeholders, stored)
+    return { owner: caller, complete: store !== null && missing.length === 0, missing: store ? missing : placeholders, values }
+  }
+  if (hasCredential && mode === 'per_user') return own()
+  if (hasCredential && mode === 'per_user_or_shared' && store && hasCompleteMcpCredential(server, store)) return own()
+  const stored = placeholders.length > 0 ? loadMcpPlaceholderValues(server.name, globalStore) : {}
   const { values, missing } = collect(placeholders, stored)
-  return { owner: caller, complete: store !== null && missing.length === 0, missing: store ? missing : placeholders, values }
+  return { owner: MCP_GLOBAL_CREDENTIAL_OWNER, complete: missing.length === 0, missing, values }
 }
