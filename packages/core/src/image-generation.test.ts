@@ -119,13 +119,13 @@ describe('generateImagesWithProvider for OpenRouter (Image API with a stubbed HT
     expect(result.costUsd).toBe(0.035)
     expect(result.usage.output).toBe(4000)
     expect(urls[0]).toBe('https://openrouter.ai/api/v1/images')
-    expect(bodies[0]).toEqual({ model: 'recraft/recraft-v4.1', prompt: 'a sailboat', aspect_ratio: '16:9' })
+    expect(bodies[0]).toEqual({ model: 'recraft/recraft-v4.1', prompt: 'a sailboat', response_format: 'b64_json', aspect_ratio: '16:9' })
   })
 
   it('omits aspect_ratio when none is requested', async () => {
     const { fetchImpl, bodies } = recordingFetch(() => jsonResponse(openRouterImageResponse()))
     await generateImagesWithProvider({ provider: openRouterProvider(), modelId: 'recraft/recraft-v4.1', prompt: 'p', fetchImpl })
-    expect(bodies[0]).toEqual({ model: 'recraft/recraft-v4.1', prompt: 'p' })
+    expect(bodies[0]).toEqual({ model: 'recraft/recraft-v4.1', prompt: 'p', response_format: 'b64_json' })
   })
 
   it('keeps the media type the provider reports', async () => {
@@ -148,6 +148,7 @@ describe('generateImagesWithProvider for OpenRouter (Image API with a stubbed HT
     expect(bodies[0]).toEqual({
       model: 'google/gemini-3.1-flash-image',
       prompt: 'make it blue',
+      response_format: 'b64_json',
       input_references: [{ type: 'image_url', image_url: { url: `data:image/png;base64,${PNG_BASE64}` } }],
     })
   })
@@ -187,8 +188,31 @@ describe('generateImagesWithProvider for OpenRouter (Image API with a stubbed HT
     const { fetchImpl } = recordingFetch(() => jsonResponse(openRouterImageResponse({ data: [] })))
     const result = await generateImagesWithProvider({ provider: openRouterProvider(), modelId: 'recraft/recraft-v4.1', prompt: 'p', fetchImpl })
     expect(result.images).toEqual([])
-    expect(result.errors[0]).toMatch(/returned no image/)
+    expect(result.errors).toEqual(['The model returned no image. It may have refused the prompt, or answered with a remote image URL, which is not supported.'])
     expect(result.costUsd).toBe(0.035)
+  })
+
+  it('keeps a billed image whose media type OpenRouter omits, typed from its bytes', async () => {
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]).toString('base64')
+    const { fetchImpl } = recordingFetch(() => jsonResponse(openRouterImageResponse({ data: [{ b64_json: jpeg }, { b64_json: PNG_BASE64 }] })))
+    const result = await generateImagesWithProvider({ provider: openRouterProvider(), modelId: 'recraft/recraft-v4.1', prompt: 'p', fetchImpl })
+    expect(result.errors).toEqual([])
+    expect(result.images.map(image => image.mimeType)).toEqual(['image/jpeg', 'image/png'])
+    expect(result.costUsd).toBe(0.035)
+  })
+
+  it('reports the status text instead of a gateway HTML page', async () => {
+    const { fetchImpl } = recordingFetch(() => new Response(`<html><body>${'x'.repeat(5000)}</body></html>`, { status: 502, statusText: 'Bad Gateway', headers: { 'content-type': 'text/html' } }))
+    const result = await generateImagesWithProvider({ provider: openRouterProvider(), modelId: 'recraft/recraft-v4.1', prompt: 'p', fetchImpl })
+    expect(result.errors).toEqual(['HTTP 502: Bad Gateway'])
+  })
+
+  it('reports a timeout in seconds', async () => {
+    const fetchImpl = vi.fn((_url: unknown, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(init.signal!.reason))
+    })) as unknown as FetchFunction
+    const result = await generateImagesWithProvider({ provider: openRouterProvider(), modelId: 'recraft/recraft-v4.1', prompt: 'p', timeoutMs: 600, fetchImpl })
+    expect(result.errors).toEqual(['Image generation timed out after 1 s'])
   })
 
   it('keeps the cost null when the provider does not report one', async () => {

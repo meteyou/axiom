@@ -5,6 +5,7 @@ import type { ImageGenerationSettingsContract } from './contracts/settings.js'
 import { getImageBackend, requireImageBackend } from './image-backends.js'
 import type { ImageBilling, ImageGenerationParameters } from './image-backends.js'
 import type { AvailableImageModel } from './image-catalog.js'
+import { NO_IMAGE_RETURNED } from './images-api-http.js'
 import { generateImages } from './pi-models.js'
 import {
   buildImageModel,
@@ -189,8 +190,6 @@ async function readJsonSafely(response: Response): Promise<unknown> {
   }
 }
 
-const NO_IMAGE_RETURNED = 'The model returned no image. It may have refused the prompt, or answered with a remote image URL, which is not supported.'
-
 async function runWithConcurrency<T>(count: number, limit: number, task: () => Promise<T>): Promise<T[]> {
   const results: T[] = []
   let next = 0
@@ -219,11 +218,17 @@ export async function generateImagesWithProvider(request: ImageGenerationRequest
 
   const runOne = async () => {
     let reportedCost: number | undefined
-    // Only the cost is kept from the raw body; it also carries the base64
-    // images and, for Gemini, a ~1 MB reasoning signature.
+    let rawResponseId: string | undefined
+    // Only the cost and id are kept from the raw body; it also carries the
+    // base64 images and, for Gemini, a ~1 MB reasoning signature.
     const fetchCapturingCost: FetchFunction = async (url, init) => {
       const response = await fetchImpl(url, init)
-      if (response.ok) reportedCost = backend.extractCost(await readJsonSafely(response.clone()), model)
+      if (response.ok) {
+        const body = await readJsonSafely(response.clone())
+        reportedCost = backend.extractCost(body, model)
+        const id = (body as { id?: unknown } | null)?.id
+        if (typeof id === 'string' && id) rawResponseId = id
+      }
       return response
     }
     const result = await generate(model, { input }, {
@@ -237,6 +242,8 @@ export async function generateImagesWithProvider(request: ImageGenerationRequest
         usageNote = backend.describeUsage?.(response.headers) ?? usageNote
       },
     })
+    // pi-ai's openrouter-images drops the generation id OpenRouter returns.
+    if (!result.responseId && rawResponseId) result.responseId = rawResponseId
     return { result, reportedCost }
   }
 
