@@ -92,7 +92,17 @@ export function toolLabelKey(name: string, args?: unknown): string | null {
 export function formatToolName(name: string, args: unknown, t: TranslateFn): string {
   const key = toolLabelKey(name, args)
   if (key !== null) return t(key)
+  const mcp = parseMcpToolName(name)
+  if (mcp) return `${mcp.server} · ${mcp.tool}`
   return mechanicalToolName(resolveToolName(name, args).name)
+}
+
+const MCP_TOOL_NAME = /^mcp__(.+?)__(.+)$/
+
+/** Splits `mcp__<server>__<tool>` into its server namespace and tool name. */
+export function parseMcpToolName(name: string): { server: string; tool: string } | null {
+  const match = MCP_TOOL_NAME.exec(name)
+  return match ? { server: match[1]!, tool: match[2]! } : null
 }
 
 function mechanicalToolName(name: string): string {
