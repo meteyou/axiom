@@ -230,6 +230,26 @@ describe('MCP routes', () => {
     expect(JSON.parse(fs.readFileSync(credentialsFile(), 'utf-8')).servers).toEqual({})
   })
 
+  it('tests the form values on a temporary connection without saving', async () => {
+    const ok = await call('POST', '/servers/test', { name: 'probe', url: 'https://example.com/mcp', headers: { Authorization: 'Bearer ${TOKEN}' }, credentials: { TOKEN: 'good-token-123' } })
+    expect(ok.body).toMatchObject({ ok: true, toolCount: 2 })
+    expect(fs.existsSync(configFile())).toBe(false)
+    const failed = await call('POST', '/servers/test', { name: 'probe', command: 'broken' })
+    expect(failed.body).toMatchObject({ ok: false, error: expect.stringMatching(/ENOENT/) })
+    expect((await call('POST', '/servers/test', { name: 'probe', command: 'fake' }, userToken)).status).toBe(403)
+  })
+
+  it('stores timeout and hidden tools and lists tools with their hidden flag', async () => {
+    await call('POST', '/servers', { name: 'files', command: 'fake', timeout: 5, hiddenTools: ['a'] })
+    const entry = await waitForState('files', 'connected')
+    expect(entry).toMatchObject({ timeout: 5, hiddenTools: ['a'], toolCount: 1 })
+    expect(entry.tools).toEqual([
+      expect.objectContaining({ name: 'a', hidden: true }),
+      expect.objectContaining({ name: 'b', hidden: false }),
+    ])
+    expect((await call('POST', '/servers', { name: 'x', command: 'fake', timeout: -1 })).status).toBe(400)
+  })
+
   it('rejects the legacy SSE transport with a hint', async () => {
     for (const body of [{ name: 'old', type: 'sse', url: 'https://example.com/sse' }, { name: 'old', url: 'https://example.com/sse' }]) {
       const res = await call('POST', '/servers', body)

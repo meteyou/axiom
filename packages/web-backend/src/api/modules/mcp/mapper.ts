@@ -1,4 +1,7 @@
+import { isMcpToolHidden } from '@axiom/core'
 import type { McpConnectionInfo, McpPlaceholderStatus, McpServerEntry } from '@axiom/core'
+
+type McpTool = McpConnectionInfo['tools'][number]
 
 const MAX_ERROR_LENGTH = 2000
 
@@ -28,7 +31,27 @@ export function mapMcpServer(
     state: info.state,
     error: info.error ? info.error.slice(0, MAX_ERROR_LENGTH) : null,
     stderrTail: info.stderrTail ?? null,
-    toolCount: info.tools.length,
+    instructions: info.instructions ?? null,
+    timeout: server.timeoutMs !== undefined ? server.timeoutMs / 1000 : null,
+    hiddenTools: server.hiddenTools ?? [],
+    toolCount: info.tools.filter(tool => !isMcpToolHidden(server.hiddenTools, tool.name)).length,
+    tools: info.tools.map(tool => mapMcpTool(tool, server.hiddenTools)),
+  }
+}
+
+export function mapMcpTool(tool: McpTool, hiddenTools: string[] | undefined) {
+  const a = tool.annotations ?? {}
+  return {
+    name: tool.name,
+    title: tool.title ?? a.title ?? null,
+    description: tool.description ?? null,
+    annotations: {
+      readOnly: a.readOnlyHint ?? null,
+      destructive: a.destructiveHint ?? null,
+      idempotent: a.idempotentHint ?? null,
+      openWorld: a.openWorldHint ?? null,
+    },
+    hidden: isMcpToolHidden(hiddenTools, tool.name),
   }
 }
 

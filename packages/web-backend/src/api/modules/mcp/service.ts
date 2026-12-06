@@ -16,6 +16,7 @@ import {
   deleteMcpServer,
   getMcpConnectionManager,
   getMcpPlaceholderStatus,
+  loadMcpPlaceholderValues,
   mcpServerPlaceholders,
   renameMcpCredentials,
   saveMcpServer,
@@ -23,10 +24,10 @@ import {
   setMcpServerEnabled,
 } from '@axiom/core'
 import type { McpConnectionManager, McpHttpServerEntry, McpOAuthAuthorization, McpServerEntry } from '@axiom/core'
-import { mapMcpServer } from './mapper.js'
+import { mapMcpServer, mapMcpTool } from './mapper.js'
 import type { McpServerView } from './mapper.js'
 import { parseMcpServerBody } from './schema.js'
-import type { McpImportBody, McpServerBody } from './schema.js'
+import type { McpImportBody, McpServerBody, McpTestBody } from './schema.js'
 
 export interface McpServiceOptions {
   connections?: McpConnectionManager
@@ -167,6 +168,25 @@ export function createMcpService(options: McpServiceOptions = {}) {
       saveClientSecret(name, body)
       await connections().reload()
       return toView(find(name))
+    },
+
+    /** Connects the form's values once on a temporary connection; nothing is saved. */
+    async testServer({ server: body, previousName, credentials }: McpTestBody) {
+      const { name, oauthClientSecret: _secret, ...input } = body
+      const entry = saveMcpServer(name, input, { previousName, dryRun: true })
+      const values: Record<string, string> = previousName ? { ...loadMcpPlaceholderValues(previousName) } : {}
+      for (const [key, value] of Object.entries(credentials)) {
+        if (value === null) delete values[key]
+        else values[key] = value
+      }
+      const result = await connections().test(entry, values)
+      if (!result.ok) return { ok: false as const, error: result.error, stderrTail: result.stderrTail ?? null }
+      return {
+        ok: true as const,
+        toolCount: result.tools.filter(tool => !mapMcpTool(tool, entry.hiddenTools).hidden).length,
+        tools: result.tools.map(tool => mapMcpTool(tool, entry.hiddenTools)),
+        instructions: result.instructions ?? null,
+      }
     },
 
     async importServers({ entries, replace, dryRun }: McpImportBody): Promise<McpImportResult[]> {
