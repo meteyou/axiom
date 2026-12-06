@@ -1683,6 +1683,23 @@
       "complete": "Anmeldung abschließen",
       "success": "Angemeldet.",
       "signedOut": "Abgemeldet."
+    },
+    "import": {
+      "action": "Importieren",
+      "title": "MCP-Server importieren",
+      "description": "Füge ein mcpServers-Snippet aus einem anderen MCP-Client ein. Importierte Server verwenden geteilte Zugangsdaten.",
+      "snippetLabel": "JSON-Snippet",
+      "preview": "Vorschau",
+      "confirm": "{count} Server importieren",
+      "replace": "Bestehenden Server ersetzen",
+      "placeholders": "Zugangsdaten-Eingaben: {names}",
+      "success": "{count} Server importiert",
+      "status": {
+        "create": "Neu",
+        "replace": "Ersetzen",
+        "exists": "Existiert bereits",
+        "invalid": "Ungültig"
+      }
     }
   }
 }

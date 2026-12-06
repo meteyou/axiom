@@ -1683,6 +1683,23 @@
       "complete": "Complete sign-in",
       "success": "Signed in.",
       "signedOut": "Signed out."
+    },
+    "import": {
+      "action": "Import",
+      "title": "Import MCP servers",
+      "description": "Paste an mcpServers snippet from another MCP client. Imported servers use shared credentials.",
+      "snippetLabel": "JSON snippet",
+      "preview": "Preview",
+      "confirm": "Import {count} server(s)",
+      "replace": "Replace the existing server",
+      "placeholders": "Credential inputs: {names}",
+      "success": "Imported {count} server(s)",
+      "status": {
+        "create": "New",
+        "replace": "Replace",
+        "exists": "Already exists",
+        "invalid": "Invalid"
+      }
     }
   }
 }
