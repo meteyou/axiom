@@ -7,6 +7,10 @@ import {
   createScopedTools,
   getBootstrapAdminId,
   getMcpConnectionManager,
+  getWorkspaceDir,
+  MCP_GLOBAL_OWNER,
+  McpConnectionManager,
+  setMcpConnectionManager,
   useMcpUserCredentialStores,
   migrateLegacyUserProfiles,
   migrateLegacyVoiceSettings,
@@ -402,6 +406,15 @@ export async function createRuntimeComposition(options: RuntimeCompositionOption
   migrateLegacyVoiceSettings(logger)
 
   useMcpUserCredentialStores(db)
+  setMcpConnectionManager(new McpConnectionManager({
+    logger: console,
+    resolveWorkspace: owner => {
+      if (owner === MCP_GLOBAL_OWNER) return getWorkspaceDir()
+      const scope = resolveUserScope(db, owner)
+      if (!scope) throw new Error(`MCP credential owner "${owner}" is not a user`)
+      return scope.paths.workspace
+    },
+  }))
   const mcpConnections = getMcpConnectionManager()
   mcpConnections.warmUp()
 
