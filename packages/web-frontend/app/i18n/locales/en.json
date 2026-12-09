@@ -1693,7 +1693,7 @@
       },
       "credentialModeHelp": {
         "shared": "Every user works with the values set below.",
-        "per_user": "Each user enters their own values under Settings → MCP. Users without their own credential cannot use this server.",
+        "per_user": "Each user enters their own values under Settings → MCP. Users without their own credential cannot use this server. Test connection uses your own credential.",
         "per_user_or_shared": "Users may enter their own values under Settings → MCP; everyone else works with the default values set below."
       },
       "sharedShellHint": "Note on \"One credential for everyone\": users with shell access may be able to read a shared credential. Choose a personal mode for sensitive services."
