@@ -1696,7 +1696,7 @@
         "per_user": "Each user enters their own values under Settings → MCP. Users without their own credential cannot use this server. Test connection uses your own credential.",
         "per_user_or_shared": "Users may enter their own values under Settings → MCP; everyone else works with the default values set below."
       },
-      "sharedShellHint": "Note on \"One credential for everyone\": users with shell access may be able to read a shared credential. Choose a personal mode for sensitive services."
+      "sharedShellHint": "Users with shell access may be able to read the credentials of stdio servers, shared and personal ones. For sensitive services use an HTTP server in a personal mode."
     },
     "createSuccess": "Server added.",
     "updateSuccess": "Server updated.",

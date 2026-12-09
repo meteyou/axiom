@@ -70,7 +70,7 @@ How the browser returns to Axiom depends on how you reach it:
 ## Security
 
 - **A stdio server is arbitrary command execution** as the operating-system user Axiom runs as, with access to the same files as the agent's shell. Add only servers you trust, from sources you trust. `npx -y` and `uvx` download the latest package version on start; pin a version (`package@1.2.3`) if that matters to you.
-- **Shared credentials are not secret from users with shell access.** A stdio server receives its credential in its environment, and every user can run shell commands as the same operating-system user (see [Multi-User](./multi-user)). For sensitive services, choose a personal credential mode.
+- **Credentials of stdio servers are not secret from users with shell access.** A stdio server receives its credential in its environment, and every user can run shell commands as the same operating-system user (see [Multi-User](./multi-user)). This applies to personal credentials too: while a user's personal stdio connection is open (up to 10 idle minutes), other users can read its environment. Personal credentials only stay private for HTTP servers, which receive them as request headers or OAuth tokens. For sensitive services, use an HTTP server in a personal credential mode.
 - Tool results come from an external service and may contain text that looks like instructions. Hide destructive tools you don't want the agent to call.
 
 ## Configuration file

@@ -1696,7 +1696,7 @@
         "per_user": "Jeder Benutzer trägt seine eigenen Werte unter Einstellungen → MCP ein. Ohne eigene Zugangsdaten ist der Server für den Benutzer nicht verfügbar. „Verbindung testen“ verwendet deine eigenen Zugangsdaten.",
         "per_user_or_shared": "Benutzer können unter Einstellungen → MCP eigene Werte eintragen; alle anderen arbeiten mit den unten gesetzten Standardwerten."
       },
-      "sharedShellHint": "Hinweis zu „Ein Zugang für alle“: Benutzer mit Shell-Zugriff können gemeinsame Zugangsdaten unter Umständen auslesen. Wähle für sensible Dienste einen persönlichen Modus."
+      "sharedShellHint": "Benutzer mit Shell-Zugriff können die Zugangsdaten von stdio-Servern unter Umständen auslesen, gemeinsame wie persönliche. Verwende für sensible Dienste einen HTTP-Server in einem persönlichen Modus."
     },
     "createSuccess": "Server hinzugefügt.",
     "updateSuccess": "Server aktualisiert.",
