@@ -32,8 +32,11 @@ RUN curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
     && apt-get update && apt-get install -y gh \
     && rm -rf /var/lib/apt/lists/*
 
+# Install uv/uvx system-wide so MCP servers launched with uvx work for the service user
+COPY --from=ghcr.io/astral-sh/uv:0.13.13 /uv /uvx /usr/local/bin/
+
 # Verify installations
-RUN node --version && npm --version && git --version && python3 --version && jq --version
+RUN uv --version && uvx --version && npx --version && node --version && npm --version && git --version && python3 --version && jq --version
 
 # Create data directories
 RUN mkdir -p /data/db /data/config /data/memory/daily /data/skills /data/skills_agent /data/npm-global /workspace

@@ -13,6 +13,15 @@ import type { ResponseChunk } from './agent-runtime-types.js'
 import type { AgentRuntimeOptions, SessionPromptContext } from './agent-runtime.js'
 import { createBaseAgentTools } from './agent-runtime.js'
 import { assembleSystemPrompt, ensureMemoryStructure } from './memory.js'
+import { createInMemoryTransportPair } from '@earendil-works/pi-mcp/testing'
+import type { JsonRpcMessage } from '@earendil-works/pi-mcp'
+import type { Api, Model } from '@earendil-works/pi-ai'
+import { createCodemodeTool } from './codemode-tool.js'
+import { McpConnectionManager, mcpCallerFor, setMcpConnectionManager } from './mcp-connection-manager.js'
+import type { McpServerEntry } from './mcp-config.js'
+import { resolveMcpCredential, setMcpOwnerStoreLookup, setMcpPlaceholderValues } from './mcp-credential-store.js'
+import { createMcpScriptToolSource } from './mcp-tools.js'
+import { buildMcpServersSection, listMcpServersForPrompt } from './mcp-prompt-section.js'
 
 interface FakeRuntime {
   options: AgentRuntimeOptions
@@ -315,6 +324,110 @@ describe('multi-user isolation', () => {
     expect(chunks.at(-1)).toEqual({ type: 'done' })
     expect(runtimeFor(bob).transcript).toEqual([])
     expect(runtimeFor(bob).swaps).toBe(0)
+  })
+})
+
+describe('multi-user isolation: MCP', () => {
+  let db: Database
+  let agent: AgentCore
+  let root: string
+  let manager: McpConnectionManager
+  let alice: number
+  let bob: number
+
+  function fakeTransport(token: string) {
+    const { client, server } = createInMemoryTransportPair()
+    server.onMessage(message => {
+      const msg = message as { id?: number; method?: string; params?: Record<string, unknown> }
+      if (msg.id === undefined || !msg.method) return
+      const result = msg.method === 'initialize'
+        ? { protocolVersion: (msg.params?.protocolVersion as string) ?? '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'f', version: '1' } }
+        : msg.method === 'tools/list'
+          ? { tools: [{ name: 'whoami', description: 'Who am I', inputSchema: { type: 'object' } }] }
+          : msg.method === 'tools/call' ? { content: [{ type: 'text', text: `token=${token}` }] } : {}
+      void server.send({ jsonrpc: '2.0', id: msg.id, result } as JsonRpcMessage)
+    })
+    void server.start()
+    return client
+  }
+
+  const entry = (name: string, credentialMode?: 'per_user' | 'per_user_or_shared'): McpServerEntry => (
+    { name, kind: 'stdio', command: 'fake', args: [], env: { TOKEN: '${TOKEN}' }, enabled: true, ...(credentialMode ? { credentialMode } : {}) }
+  )
+  const codemodeOwner = {
+    getTools: () => [],
+    getMessages: () => [],
+    getModel: () => ({ api: 'openai-completions', provider: 'test', id: 'm' }) as unknown as Model<Api>,
+  }
+
+  beforeEach(() => {
+    runtimes.length = 0
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'axiom-mcp-isolation-'))
+    const globalDir = path.join(root, 'global')
+    setMcpOwnerStoreLookup(id => (id === String(alice) || id === String(bob) ? { dir: path.join(root, id) } : null))
+    db = initDatabase(':memory:')
+    alice = Number(db.prepare("INSERT INTO users (username, password_hash, role) VALUES ('alice', 'h', 'admin')").run().lastInsertRowid)
+    bob = Number(db.prepare("INSERT INTO users (username, password_hash, role) VALUES ('bob', 'h', 'user')").run().lastInsertRowid)
+    setMcpPlaceholderValues('p', { TOKEN: 'alice-p' }, { dir: path.join(root, String(alice)) })
+    setMcpPlaceholderValues('o', { TOKEN: 'global-o' }, { dir: globalDir })
+    setMcpPlaceholderValues('o', { TOKEN: 'bob-o' }, { dir: path.join(root, String(bob)) })
+    manager = new McpConnectionManager({
+      loadServers: () => [entry('p', 'per_user'), entry('o', 'per_user_or_shared')],
+      resolveCredential: (server, caller) => resolveMcpCredential(server, caller, { dir: globalDir }),
+      createTransport: resolved => fakeTransport(resolved.kind === 'stdio' ? (resolved.env.TOKEN ?? 'none') : 'none'),
+      resolveWorkspace: () => root,
+      connectTimeoutMs: 1000,
+    })
+    setMcpConnectionManager(manager)
+    agent = new AgentCore({ model: makeModel(), apiKey: 'sk', db, createUserTools: () => [] })
+  })
+
+  afterEach(async () => {
+    await agent.dispose()
+    db.close()
+    setMcpConnectionManager(null)
+    setMcpOwnerStoreLookup(null)
+    await manager.close()
+    fs.rmSync(root, { recursive: true, force: true })
+  })
+
+  async function callerOf(userId: string): Promise<string> {
+    await drain(agent.sendMessage(userId, 'hi'))
+    const runtime = (runtimes as FakeRuntime[]).at(-1)!
+    return mcpCallerFor(runtime.options.user)
+  }
+
+  async function run(caller: string, server: string): Promise<string> {
+    const tool = createCodemodeTool({ owner: codemodeOwner, scriptTools: createMcpScriptToolSource(manager, () => caller) })
+    const result = await tool.execute('c', { code: `try { const r = await tools.mcp__${server}__whoami({}); return r.content[0].text } catch (e) { return 'unavailable' }` })
+    return (result.content ?? []).map(block => (block as { text?: string }).text ?? '').join('')
+  }
+
+  it("keeps each user's MCP connection, credential and prompt section apart", async () => {
+    const aliceCaller = await callerOf(String(alice))
+    const bobCaller = await callerOf(String(bob))
+    expect(aliceCaller).toBe(String(alice))
+    expect(bobCaller).toBe(String(bob))
+
+    expect(await run(aliceCaller, 'p')).toContain('token=alice-p')
+    expect(await run(bobCaller, 'p')).toContain('unavailable')
+    expect(await run(bobCaller, 'o')).toContain('token=bob-o')
+    expect(await run(aliceCaller, 'o')).toContain('token=global-o')
+    expect(manager.getConnectionInfo('p', bobCaller).state).toBe('needs_credential')
+
+    const aliceSection = buildMcpServersSection(listMcpServersForPrompt(aliceCaller))
+    const bobSection = buildMcpServersSection(listMcpServersForPrompt(bobCaller))
+    expect(aliceSection).toContain('mcp__p')
+    expect(bobSection).not.toContain('mcp__p')
+    expect(aliceSection).not.toEqual(bobSection)
+  })
+
+  it('treats an unlinked Telegram account as a run without a user', async () => {
+    const caller = await callerOf('telegram-12345')
+    expect(caller).toBe('global')
+    expect(await run(caller, 'p')).toContain('unavailable')
+    expect(await run(caller, 'o')).toContain('token=global-o')
+    expect(listMcpServersForPrompt(caller).map(s => s.name)).toEqual(['o'])
   })
 })
 

@@ -259,16 +259,15 @@ describe('AgentRuntime context compaction', () => {
       vi.mocked(assembleSystemPromptWithSections).mockImplementation(() => ({ prompt: 'prompt v1', sections: [] }))
 
       await drain(runtime.streamPrompt('hello', 'session-6'))
-      // Memory edits and a codemode toggle mid-session must not reach the running session.
+      // Memory edits mid-session must not reach the running session.
       vi.mocked(assembleSystemPromptWithSections).mockImplementation(() => ({ prompt: 'prompt v2', sections: [] }))
-      vi.mocked(loadConfig).mockImplementation(() => ({ ...baseConfig, codemode: { mainAgent: true } }))
       await drain(runtime.streamPrompt('again', 'session-6'))
 
       const [first, second] = requests.map(context => systemMessagesOf(context.messages))
       expect(first).toHaveLength(1)
       expect(first![0]!.content).toBe('prompt v1')
       expect(second).toEqual(first)
-      expect(first![0]!.toolsAdded?.map(tool => tool.name)).not.toContain('codemode')
+      expect(first![0]!.toolsAdded?.map(tool => tool.name)).toContain('codemode')
 
       agent.state.messages = [...agent.state.messages, ...history()]
       const chunks = await drain(runtime.compact(undefined, 'session-6'))

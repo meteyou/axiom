@@ -1,10 +1,10 @@
 # Codemode
 
-Codemode is an **experimental, off-by-default** tool that lets an agent write a JavaScript script that calls its own tools — in parallel, chained, filtered — so that only the script's output reaches the model.
+Codemode is a standard tool that lets an agent write a JavaScript script that calls its own tools — in parallel, chained, filtered — so that only the script's output reaches the model.
 
 There are many ways to run tools. This one runs them as a script, and the model only sees what the script returns.
 
-**Where to turn it on:** the **Codemode** section (marked *Experimental* in the UI) under [Settings → Agent](../settings/agent#codemode-experimental) for the chat agent and under [Settings → Tasks](../settings/tasks#codemode-experimental) for background tasks.
+**Availability:** the chat agent and every background task agent always have it. There is no setting to turn it on or off globally.
 
 ## What it changes
 
@@ -38,37 +38,31 @@ The model receives the final `return` value — one compact line — instead of 
 
 ## When not to use it
 
-- **A single tool call.** When codemode is active, the agent's system prompt tells it to call single tools directly instead of wrapping them in a script.
-- **Weak models.** Writing correct JavaScript is the model's job. Weaker models produce broken scripts more often, which is why the switches default to off and each cronjob can be excluded individually (below).
+- **A single tool call.** The tool's description tells it to call single tools directly instead of wrapping them in a script.
+- **Weak models.** Writing correct JavaScript is the model's job. Weaker models produce broken scripts more often, which is why each cronjob can be excluded individually (below).
 
-## Turn it on
+## Who gets it
 
-There are two switches, both **off by default**, each in a **Codemode** section of its settings page:
+- **Chat agent** — the interactive agent (web UI and Telegram) always has the `codemode` tool.
+- **Background tasks** — task agents (user tasks, agent-created tasks, cronjob runs, heartbeat runs) always have it, unless a cronjob turns it off (below).
+- **Memory consolidation never gets codemode** — it runs with its own [restricted tool set](./memory#restricted-tool-set).
 
-- **Codemode for the main agent** ([Settings → Agent](../settings/agent#codemode-experimental)) — the interactive chat agent (web UI and Telegram) gets a `codemode` tool for batching, chaining and filtering. Applies from the next session (`/new`); no restart needed.
-- **Codemode for background tasks** ([Settings → Tasks](../settings/tasks#codemode-experimental)) — task agents (user tasks, agent-created tasks, cronjob runs, heartbeat runs) get the tool. Applies to tasks **started after** the change; already-running tasks are unaffected. **Memory consolidation never gets codemode** — it runs with its own [restricted tool set](./memory#restricted-tool-set).
+## Turning it off for a cronjob
 
-```json
-{ "codemode": { "mainAgent": true, "tasks": true } }
-```
-
-## Per-cronjob override
-
-Each `Task`-type cronjob has its own **Scripted tool calls (codemode)** control in the [Create / Edit dialog](../web-ui/cronjobs#codemode):
-
-| Value | Behavior |
-|---|---|
-| `Inherit` (default) | Follow the global background-task switch. |
-| `On` | This cronjob's task agents get codemode **even when** the global switch is off. |
-| `Off` | This cronjob's task agents never get it, **even when** the global switch is on. |
-
-Use it to roll the feature out selectively: enable a monitoring cronjob on a capable model without changing your chat, or exclude one job that misbehaves with scripts. `codemode` is deliberately absent from the per-cronjob [tool toggle list](../web-ui/cronjobs#tool-overrides) — the three-way control is the single place to manage it.
+`codemode` is a regular entry in a `Task`-type cronjob's [tool overrides](../web-ui/cronjobs#tool-overrides). Switch it off there to exclude one job that misbehaves with scripts, for example on a weaker model; its runs then never get the tool.
 
 ## What scripts can do
 
 - `await tools.<name>({ ...args })` — calls a tool and resolves to its result. A failed call **rejects** with the tool's error text.
 - Exactly the tools the owning agent has, minus `codemode` itself (no recursion). A tool you disabled for a cronjob stays uncallable from its scripts — tool restrictions cannot be bypassed through codemode.
 - Parallel calls via `Promise.all` / `Promise.allSettled`; one result feeding the next; filter and aggregate before anything reaches the model.
+- Find tools from inside a script instead of relying on the tool description:
+  - `ALL_TOOLS` — every callable tool as `{ name, description }`.
+  - `await searchTools(query, { limit, namespace })` — ranks the callable tools by relevance (name, description, parameters, and namespace) and resolves to `{ name, description }[]`, where `name` is the identifier to use on `tools`. Default limit 8; `namespace` restricts the search to one tool group, such as one MCP server.
+  - `await describeTool(name)` — resolves to the tool's description and TypeScript declaration, or `undefined` for an unknown name.
+  - `await describeNamespace(name)` — resolves to `{ name, description, instructions, tools }` for a tool group, or `undefined` for an unknown one.
+
+  Discovery calls are not listed as nested tool calls.
 - Output reaches the model through `text(value)`, `console.log(...)` lines, and a top-level `return value`. With several text items, each starts with a `==> text N/M <==` line.
 
 The script is raw JavaScript (not JSON, no code fence) run as an async function body: top-level `await` and `return` work. The sandbox (QuickJS compiled to WebAssembly) has **no Node, no file system, no network, no timers** — the only way to touch the outside world is your own tools. `shell` calls from inside a script resolve to a structured result: `{ output, exit_code }`, where a non-zero exit code does **not** reject — branch on `exit_code` instead.
@@ -115,10 +109,7 @@ When a script's output exceeds the budget, the result keeps its **head and tail*
 ## See also
 
 - [Built-in Tools](./tools) — the tool registry codemode scripts call.
-- [Settings → Agent](../settings/agent#codemode-experimental) — the main-agent codemode switch.
-- [Settings → Tasks](../settings/tasks#codemode-experimental) — the background-task codemode switch.
 - [Web UI → Cronjobs](../web-ui/cronjobs) — the per-cronjob three-way control.
 - [Tasks & Cronjobs](./tasks-and-cronjobs) — background tasks and the scheduler.
 - [Activity Logs](../web-ui/activity-logs) — where nested calls are recorded.
-- [`settings.json` Reference](../reference/settings#codemode) — the raw schema of the switches.
 - [File Paths](../reference/file-paths) — where the workspace (and the spill folder) lives.

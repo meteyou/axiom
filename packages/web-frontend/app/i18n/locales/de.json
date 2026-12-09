@@ -18,7 +18,8 @@
     "tasks": "Aufgaben",
     "cronjobs": "Cronjobs",
     "email": "E-Mail",
-    "account": "Konto"
+    "account": "Konto",
+    "mcp": "MCP-Server"
   },
   "roles": {
     "admin": "Admin",
@@ -110,6 +111,7 @@
           "user_profile": "Benutzerprofil",
           "available_providers": "Provider & Modelle",
           "available_skills": "Skills",
+          "mcp_servers": "MCP-Server",
           "paths": "Pfade",
           "language": "Sprache",
           "other": "Sonstiges"
@@ -614,13 +616,6 @@
     "thinkingLevelHint": "Wie stark der Chat-Agent nachdenken soll, bevor er antwortet. Höhere Stufen sind langsamer und teurer. Modelle ohne Reasoning-Support ignorieren die Einstellung.",
     "backgroundThinkingLevel": "Denk-Level (Hintergrund)",
     "backgroundThinkingLevelHint": "Denk-Level für Hintergrund-Aufgaben, Loop-Detection, Faktextraktion, Gedächtnis-Konsolidierung und Session-Zusammenfassungen.",
-    "experimental": "Experimentell",
-    "codemodeSection": "Codemode",
-    "codemodeSectionHint": "Erlaubt dem Agenten, ein JavaScript-Skript auszuführen, das mehrere seiner Tools auf einmal aufruft – so erreicht nur die Ausgabe des Skripts das Modell.",
-    "codemodeTasksEnabled": "Codemode für Hintergrund-Aufgaben",
-    "codemodeMainAgentEnabled": "Codemode für den Haupt-Agenten",
-    "codemodeMainAgentEnabledHint": "Der Chat-Agent erhält ein Codemode-Tool zum Bündeln, Verketten und Filtern von Tool-Aufrufen. Gilt ab dem nächsten Gesprächsturn auf allen Kanälen; kein Neustart nötig.",
-    "codemodeTasksEnabledHint": "Aufgaben-Agenten (benutzer-, agenten-, cronjob- und heartbeat-gestartet) erhalten ein Codemode-Tool zum Bündeln, Verketten und Filtern von Tool-Aufrufen. Gilt für Aufgaben, die nach der Änderung gestartet werden; die Gedächtnis-Konsolidierung nutzt es nie.",
     "thinkingLevelOptions": {
       "off": "Aus (am schnellsten, am günstigsten)",
       "minimal": "Minimal",
@@ -809,7 +804,8 @@
       "secretsDescription": "Verschlüsselte Umgebungsvariablen verwalten, die zur Laufzeit injiziert werden.",
       "email": "E-Mail",
       "emailDescription": "IMAP/SMTP-Konten des Agenten — inklusive Berechtigungen und Sende-Regeln.",
-      "notifications": "Benachrichtigungen"
+      "notifications": "Benachrichtigungen",
+      "mcp": "MCP"
     },
     "appearanceLogo": "Logo",
     "appearanceLogoHint": "Erscheint in der Seitenleiste, auf der Login-Seite, als Avatar des Assistenten im Chat und als Icon im Browser-Tab. Gilt für alle Benutzer.",
@@ -1508,12 +1504,7 @@
       "systemPromptPlaceholder": "Du bist ein Hintergrund-Task-Agent. Deine Aufgabe: ...\n\nLeer lassen, um den Standard-System-Prompt zu verwenden.",
       "thinkingLevel": "Thinking-Stufe",
       "thinkingLevelDefault": "Standard (Hintergrund-Thinking-Stufe)",
-      "thinkingLevelHelp": "Denkaufwand des Task-Agenten bei jedem Lauf. Angeboten werden nur Stufen, die das gewählte Modell unterstützt.",
-      "codemode": "Skriptierte Tool-Aufrufe (Codemode)",
-      "codemodeInherit": "Übernehmen (globale Task-Einstellung)",
-      "codemodeOn": "An",
-      "codemodeOff": "Aus",
-      "codemodeHelp": "Bestimmt, ob der Task-Agent Tool-Aufrufe in einem JavaScript-Skript bündeln und verketten darf. Inherit folgt der globalen Codemode-Einstellung für Hintergrund-Tasks. Tool-Überschreibungen gelten auch innerhalb von Skripten."
+      "thinkingLevelHelp": "Denkaufwand des Task-Agenten bei jedem Lauf. Angeboten werden nur Stufen, die das gewählte Modell unterstützt."
     },
     "badges": {
       "customTools": "eigene Tools",
@@ -1605,5 +1596,163 @@
     "email_delete": "E-Mail löschen",
     "email_send": "E-Mail senden",
     "email_download_attachment": "Anhang herunterladen"
+  },
+  "mcp": {
+    "title": "MCP-Server",
+    "subtitle": "Verbinde Model-Context-Protocol-Server, deren Tools der Agent aus Codemode-Skripten aufruft.",
+    "addServer": "Server hinzufügen",
+    "editServer": "Server bearbeiten",
+    "empty": "Noch keine MCP-Server konfiguriert.",
+    "serverMenu": "Server-Aktionen",
+    "enable": "Aktivieren",
+    "disable": "Deaktivieren",
+    "columns": {
+      "name": "Name",
+      "command": "Befehl / URL",
+      "state": "Status",
+      "tools": "Tools"
+    },
+    "state": {
+      "connected": "Verbunden",
+      "connecting": "Verbindet",
+      "disconnected": "Getrennt",
+      "failed": "Fehlgeschlagen",
+      "disabled": "Deaktiviert",
+      "needs_credential": "Zugangsdaten fehlen",
+      "needs_sign_in": "Anmeldung erforderlich"
+    },
+    "form": {
+      "description": "Ein stdio-Server ist ein lokales Programm, das Axiom mit dem angegebenen Befehl startet und als Benutzer des Axiom-Dienstes ausführt. Ein HTTP-Server ist ein entfernter Dienst, der per URL erreicht wird.",
+      "name": "Name",
+      "nameHelp": "Buchstaben, Ziffern, \"_\" und \"-\". Tools heißen mcp__NAME__TOOL.",
+      "serverDescription": "Beschreibung für den Agenten",
+      "serverDescriptionPlaceholder": "Wofür der Server da ist, z. B. \"GitHub-Issues und Pull Requests unserer Repos\"",
+      "serverDescriptionHelp": "Wird dem Agenten im System-Prompt gezeigt, damit er weiß, wann er den Server nutzt. Höchstens 250 Zeichen. Änderungen gelten ab der nächsten Sitzung.",
+      "command": "Befehl",
+      "args": "Argumente",
+      "argsHelp": "Ein Argument pro Zeile.",
+      "env": "Umgebung",
+      "envKey": "Variable",
+      "envValue": "Wert",
+      "addEnv": "Variable hinzufügen",
+      "removeEnv": "Variable entfernen",
+      "envHelp": "Die Werte werden unverändert an den Server übergeben.",
+      "cwd": "Arbeitsverzeichnis",
+      "cwdHelp": "Optional. Relative Pfade beziehen sich auf den Workspace.",
+      "enabled": "Aktiviert",
+      "enabledHelp": "Deaktivierte Server werden nicht gestartet, ihre Tools sind nicht verfügbar.",
+      "transport": "Transport",
+      "transports": {
+        "stdio": "Lokal (stdio)",
+        "http": "Remote (HTTP)"
+      },
+      "url": "URL",
+      "urlHelp": "Der Streamable-HTTP-Endpunkt des Servers. Der veraltete SSE-Transport wird nicht unterstützt.",
+      "headers": "Header",
+      "headerKey": "Header",
+      "headerValue": "Wert",
+      "addHeader": "Header hinzufügen",
+      "removeHeader": "Header entfernen",
+      "placeholderHelp": "Schreibe ${'{'}NAME{'}'} für ein Geheimnis; sein Wert wird unten gesetzt und verschlüsselt gespeichert, nicht in der Konfiguration.",
+      "credentials": "Zugangsdaten",
+      "credentialsHelp": "Ein Wert pro Platzhalter. Werte werden verschlüsselt gespeichert und nie wieder angezeigt; lass ein Feld leer, um den aktuellen Wert zu behalten.",
+      "credentialNotSet": "Nicht gesetzt",
+      "clearCredential": "Wert löschen",
+      "oauth": "OAuth-Client",
+      "oauthHelp": "Server ohne Authorization-Header melden sich per OAuth an. Axiom registriert sich automatisch als „Axiom“; trage nur für Dienste, die das nicht erlauben, einen Client ein.",
+      "oauthClientId": "Client-ID (optional)",
+      "oauthClientSecret": "Client-Secret",
+      "oauthClientSecretOptional": "Optional",
+      "oauthScope": "Scope (optional)",
+      "oauthScopePlaceholder": "Scopes, durch Leerzeichen getrennt",
+      "timeout": "Anfrage-Timeout (Sekunden)",
+      "timeoutHelp": "Wie lange eine Anfrage an den Server dauern darf. Standard: 60 Sekunden.",
+      "hiddenTools": "Ausgeblendete Tools",
+      "hiddenToolsHelp": "Ein Eintrag pro Zeile: ein Tool-Name, ein Muster mit * (z. B. delete_*) oder !name, um ein Tool anzuzeigen, das ein Muster ausblendet. Ein exakter Name hat Vorrang vor einem Muster. Ausgeblendete Tools stehen dem Agenten nicht zur Verfügung.",
+      "test": "Verbindung testen",
+      "testing": "Teste…",
+      "testSuccess": "Verbunden. Der Server bietet {count} Tools an.",
+      "testFailed": "Verbindung fehlgeschlagen: {error}",
+      "stderr": "Server-Ausgabe (stderr)",
+      "diagnostics": "Verbindungsfehler",
+      "tools": "Tools",
+      "toolsHelp": "Schalte ein Tool aus, um es vor dem Agenten zu verbergen. Änderungen gelten nach dem Speichern.",
+      "noTools": "Verbinde oder teste den Server, um seine Tools zu sehen.",
+      "toolVisible": "Für den Agenten verfügbar",
+      "annotations": {
+        "readOnly": "nur lesend",
+        "destructive": "destruktiv",
+        "idempotent": "idempotent",
+        "openWorld": "offene Welt"
+      },
+      "credentialMode": "Zugangsdaten-Modus",
+      "credentialModes": {
+        "shared": "Ein Zugang für alle",
+        "per_user": "Jeder Benutzer setzt seinen eigenen",
+        "per_user_or_shared": "Eigener Zugang, sonst der gemeinsame"
+      },
+      "credentialModeHelp": {
+        "shared": "Alle Benutzer arbeiten mit den unten gesetzten Werten.",
+        "per_user": "Jeder Benutzer trägt seine eigenen Werte unter Einstellungen → MCP ein. Ohne eigene Zugangsdaten ist der Server für den Benutzer nicht verfügbar. „Verbindung testen“ verwendet deine eigenen Zugangsdaten.",
+        "per_user_or_shared": "Benutzer können unter Einstellungen → MCP eigene Werte eintragen; alle anderen arbeiten mit den unten gesetzten Standardwerten."
+      },
+      "sharedShellHint": "Benutzer mit Shell-Zugriff können die Zugangsdaten von stdio-Servern unter Umständen auslesen, gemeinsame wie persönliche. Verwende für sensible Dienste einen HTTP-Server in einem persönlichen Modus."
+    },
+    "createSuccess": "Server hinzugefügt.",
+    "updateSuccess": "Server aktualisiert.",
+    "deleteSuccess": "Server gelöscht.",
+    "deleteTitle": "MCP-Server löschen",
+    "deleteConfirm": "MCP-Server „{name}“ löschen? Die Verbindung wird geschlossen und seine Tools sind nicht mehr verfügbar.",
+    "signIn": {
+      "action": "Anmelden",
+      "personalDescription": "Anmeldung mit deinem eigenen Konto. Nur du verwendest diese Verbindung.",
+      "again": "Erneut anmelden",
+      "signOut": "Abmelden",
+      "title": "Bei {name} anmelden",
+      "description": "Anmeldung für die gesamte Instanz. Alle Benutzer ohne eigene Anmeldung verwenden diese Verbindung.",
+      "open": "Anmeldeseite öffnen",
+      "waiting": "Warte auf den Abschluss der Anmeldung im anderen Tab…",
+      "pasteLabel": "Weitergeleitete URL",
+      "pasteHelp": "Nach der Anmeldung öffnet der Browser eine Adresse, die nicht lädt. Kopiere die vollständige URL aus der Adressleiste und füge sie hier ein.",
+      "complete": "Anmeldung abschließen",
+      "success": "Angemeldet.",
+      "signedOut": "Abgemeldet."
+    },
+    "import": {
+      "action": "Importieren",
+      "title": "MCP-Server importieren",
+      "description": "Füge ein mcpServers-Snippet aus einem anderen MCP-Client ein. Importierte Server verwenden geteilte Zugangsdaten.",
+      "snippetLabel": "JSON-Snippet",
+      "preview": "Vorschau",
+      "confirm": "{count} Server importieren",
+      "replace": "Bestehenden Server ersetzen",
+      "placeholders": "Zugangsdaten-Eingaben: {names}",
+      "success": "{count} Server importiert",
+      "status": {
+        "create": "Neu",
+        "replace": "Ersetzen",
+        "exists": "Existiert bereits",
+        "invalid": "Ungültig"
+      }
+    },
+    "personal": {
+      "title": "MCP-Server",
+      "description": "MCP-Server, die dein Agent nutzen kann. Bei Servern mit eigenen Zugangsdaten pro Benutzer trägst du deine Werte hier ein; sie werden verschlüsselt gespeichert und sind nur für dich sichtbar.",
+      "empty": "Es sind keine MCP-Server verfügbar.",
+      "clear": "Meine Zugangsdaten entfernen",
+      "saved": "Zugangsdaten gespeichert.",
+      "cleared": "Zugangsdaten entfernt.",
+      "mode": {
+        "shared": "Geteilte Zugangsdaten, verwaltet vom Administrator",
+        "per_user": "Deine eigenen Zugangsdaten",
+        "per_user_or_shared": "Deine eigenen Zugangsdaten, sonst die gemeinsamen"
+      },
+      "source": {
+        "own": "nutzt deine Zugangsdaten",
+        "shared": "nutzt die geteilten Zugangsdaten",
+        "none": "keine Zugangsdaten gesetzt"
+      }
+    },
+    "ownCredentialCount": "Kein Benutzer hat eigene Zugangsdaten gesetzt | {count} Benutzer hat eigene Zugangsdaten gesetzt | {count} Benutzer haben eigene Zugangsdaten gesetzt"
   }
 }

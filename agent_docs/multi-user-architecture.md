@@ -36,6 +36,17 @@ Rule: new per-user features take a `UserScope` (or an owner id) explicitly. Neve
 
 Data tools filter by the scope's user id: `chat_history_read`, `memory_search` (also in background tasks), email accounts, secrets (user secrets override global ones for that user only).
 
+## MCP connections and credentials
+
+MCP credentials are owned by `'global'` or by a user id (`mcpCallerFor`). Each server's credential mode (`shared`, `per_user`, `per_user_or_shared`) decides which owner applies to a caller (`resolveMcpCredential`), and `McpConnectionManager` keeps one connection per (server, effective owner): shared servers have one connection for everyone, personal ones one per user, closed after 10 idle minutes.
+
+- Personal credentials live in the user's own store (`<userDir>/mcp-credentials.json`, bootstrap admin: `/data/config/mcp-credentials.own.json`), never in `secrets.json`, and are only returned masked to their owner. Admins see a count.
+- The runtime passes its owner to the MCP script tool source and the prompt section, so chat, tasks and cronjobs act with their owner's credentials. Runs without a user only reach `shared` credentials.
+- Deleting a user removes their credential file; switching a server to `shared` removes everyone's personal credentials for it.
+- Stdio servers run as the same OS user for everyone, so a shared credential is readable through the shell. That is why the personal modes exist.
+
+Details: `mcp-architecture.md`.
+
 ## AccessPolicy (`access-policy.ts`)
 
 Pure functions deciding who may do what with tasks and cronjobs:

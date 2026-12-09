@@ -37,8 +37,10 @@ import {
   CODEMODE_TOOL_NAME,
   createCodemodeTool,
   createNestedCallLogObserver,
-  readCodemodeMainAgentEnabled,
 } from './codemode-tool.js'
+import { getMcpConnectionManager, mcpCallerFor } from './mcp-connection-manager.js'
+import { createMcpScriptToolSource } from './mcp-tools.js'
+import { listMcpServersForPrompt } from './mcp-prompt-section.js'
 import type { CodemodeNestedCallSnapshot } from './codemode-tool.js'
 import type { QuotaServiceLike } from './quota-tool.js'
 import { loadSecretsDecrypted } from './secrets-config.js'
@@ -553,7 +555,7 @@ class PiAgentRuntime implements AgentRuntimeBoundary, AgentRuntimePiAgentAccess 
   /** Aborts a prompt that is still waiting for its pre-prompt compaction. */
   private pendingStart: AbortController | null = null
   private fixedSystemPrompt?: string
-  /** Tools every snapshot starts from; image generation and codemode are added per snapshot. */
+  /** Tools every snapshot starts from; image generation, voice and codemode are added per snapshot. */
   private baseTools: AgentTool[]
   private snapshot: SessionSnapshot | null = null
   private sessionPromptContext: SessionPromptContext = {}
@@ -667,13 +669,13 @@ class PiAgentRuntime implements AgentRuntimeBoundary, AgentRuntimePiAgentAccess 
   /**
    * Build a fresh snapshot, make its tools executable and return the system
    * message that declares its prompt and tools. Image generation, transcription
-   * and codemode are only synced here, so toggling them mid-session never
+   * are only synced here, so toggling them mid-session never
    * changes the running session's tool list.
    */
   private rebuildSnapshot(): AgentMessage {
     const { currentUser } = this.sessionPromptContext
     const tools = [...this.baseTools, ...this.buildImageGenerationTools(), ...this.buildVoiceTools()]
-    if (readCodemodeMainAgentEnabled()) tools.push(this.buildCodemodeTool(tools))
+    tools.push(this.buildCodemodeTool(tools))
     const built = this.fixedSystemPrompt === undefined
       ? this.buildSystemPrompt(currentUser, new Set(tools.map(tool => tool.name)))
       : { prompt: this.fixedSystemPrompt, sections: undefined }
@@ -785,6 +787,7 @@ class PiAgentRuntime implements AgentRuntimeBoundary, AgentRuntimePiAgentAccess 
         afterToolCall: this.imageHook,
       },
       observer: createNestedCallLogObserver(this.db, () => this.agent.sessionId),
+      scriptTools: createMcpScriptToolSource(getMcpConnectionManager(), () => mcpCallerFor(this.user)),
     })
   }
 
@@ -992,6 +995,7 @@ class PiAgentRuntime implements AgentRuntimeBoundary, AgentRuntimePiAgentAccess 
       availableProviders,
       availableImageModels,
       defaultTaskThinkingLevel: readBackgroundThinkingLevelFromConfig() ?? 'off',
+      mcpServers: activeTools.has(CODEMODE_TOOL_NAME) ? listMcpServersForPrompt(mcpCallerFor(this.user)) : undefined,
     })
   }
 

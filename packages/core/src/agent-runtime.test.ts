@@ -942,24 +942,6 @@ describe('AgentRuntime boundary', () => {
   })
 
   describe('codemode main agent', () => {
-    const defaultLoadConfig = vi.mocked(loadConfig).getMockImplementation()!
-    const codemode = { mainAgent: false }
-
-    beforeEach(() => {
-      // Installed per test: earlier describes restore the default loadConfig
-      // mock in their afterEach, which would otherwise drop the codemode key.
-      codemode.mainAgent = false
-      vi.mocked(loadConfig).mockImplementation(((filename: string) => ({
-        ...(defaultLoadConfig(filename) as object),
-        codemode: { ...codemode },
-      })) as typeof loadConfig)
-    })
-
-    afterEach(() => {
-      codemode.mainAgent = false
-      vi.mocked(loadConfig).mockImplementation(defaultLoadConfig)
-    })
-
     function codemodeToolOf(runtime: ReturnType<typeof createAgentRuntime>): AgentTool | undefined {
       return (runtime as unknown as AgentRuntimePiAgentAccess).getAgent().state.tools.find(tool => tool.name === 'codemode')
     }
@@ -969,20 +951,12 @@ describe('AgentRuntime boundary', () => {
       return message?.content ?? ''
     }
 
-    it('adds the codemode tool, with its guideline in the description, from the next session after the setting turns on', async () => {
+    it('always adds the codemode tool, with its guideline in the description', async () => {
       const db = initDatabase(':memory:')
       const interactiveTool = { name: 'interactive-only-tool', description: 'Only usable in chat.', parameters: {}, execute: vi.fn() } as unknown as AgentTool
       const runtime = createAgentRuntime({ model: makeModel(), apiKey: 'sk-primary', db, tools: [interactiveTool] })
 
       await runTurn(runtime)
-      expect(codemodeToolOf(runtime)).toBeUndefined()
-      expect(leadingSystemMessage(runtime)).toBe('runtime system prompt')
-
-      codemode.mainAgent = true
-      await runTurn(runtime)
-      expect(codemodeToolOf(runtime)).toBeUndefined()
-
-      await startNewSession(runtime)
       const codemodeTool = codemodeToolOf(runtime)
       expect(codemodeTool).toBeDefined()
       expect(runtime.getStateSnapshot().toolNames).toContain('codemode')
@@ -992,27 +966,8 @@ describe('AgentRuntime boundary', () => {
       expect(leadingSystemMessage(runtime)).toBe('runtime system prompt')
     })
 
-    it('keeps codemode for the running session and drops it in the next one when the setting turns off', async () => {
-      const db = initDatabase(':memory:')
-      const runtime = createAgentRuntime({ model: makeModel(), apiKey: 'sk-primary', db, tools: [] })
-
-      codemode.mainAgent = true
-      await runTurn(runtime)
-      const first = codemodeToolOf(runtime)
-      expect(first).toBeDefined()
-
-      codemode.mainAgent = false
-      await runTurn(runtime)
-      expect(codemodeToolOf(runtime)).toBe(first)
-
-      await startNewSession(runtime)
-      expect(codemodeToolOf(runtime)).toBeUndefined()
-      expect(leadingSystemMessage(runtime)).toBe('runtime system prompt')
-    })
-
     it('breaks the context down by the snapshot sections, without a codemode block', async () => {
       const runtime = createAgentRuntime({ model: makeModel(), apiKey: 'sk-primary', db: initDatabase(':memory:'), tools: [] })
-      codemode.mainAgent = true
       vi.mocked(assembleSystemPromptWithSections).mockReturnValueOnce({
         prompt: 'runtime system prompt',
         sections: [{ key: 'personality', text: 'runtime system prompt' }],
@@ -1032,7 +987,6 @@ describe('AgentRuntime boundary', () => {
       const interactiveTool = { name: 'interactive_only_tool', description: 'Only usable in chat.', parameters: {}, execute: vi.fn() } as unknown as AgentTool
       const runtime = createAgentRuntime({ model: makeModel(), apiKey: 'sk-primary', db, tools: [interactiveTool] })
 
-      codemode.mainAgent = true
       await runTurn(runtime)
       const codemodeTool = codemodeToolOf(runtime)!
       const piAgent = (runtime as unknown as AgentRuntimePiAgentAccess).getAgent()

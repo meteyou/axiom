@@ -21,6 +21,7 @@ It is **not hard isolation**. Shell, sudo and the file tools stay available to e
 | Uploads and workspace files | Installed and agent-created skills |
 | Email accounts and sent log | Providers and global settings |
 | Secrets (override global ones of the same name) | Global secrets |
+| MCP credentials and OAuth sign-ins (servers in a personal [credential mode](./mcp#credential-modes)) | MCP servers and shared MCP credentials |
 | Chat model, thinking level, language, timezone | |
 
 The agent is instructed to keep personal information out of the wiki, `MEMORY.md` and shared skills, and to refuse changes to global configuration files on behalf of regular users. These rules are hard-coded [system rules](./system-prompt#system-rules-hard-coded-rules) that only appear on instances with several users — rewriting `AGENTS.md` cannot remove them.

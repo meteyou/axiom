@@ -390,6 +390,7 @@ describe('memory', () => {
         agentSkillsDir: '/skills-agent',
         skills: [{ name: 'wiki', description: 'Wiki upkeep', location: '/skills-agent/wiki' }],
         availableProviders: [{ name: 'Local', models: [{ id: 'model-a', isDefaultAgentModel: true }] }],
+        mcpServers: [{ name: 'git-hub', description: 'GitHub issues' }],
       }
 
       const { prompt, sections } = assembleSystemPromptWithSections(options)
@@ -400,7 +401,7 @@ describe('memory', () => {
       expect(sections.map(section => section.key)).toEqual([
         'personality', 'instructions', 'agent_rules', 'system_rules', 'core_memory', 'recent_memory', 'current_user',
         'user_profile', 'available_providers',
-        'available_skills', 'paths', 'language',
+        'available_skills', 'mcp_servers', 'paths', 'language',
       ])
     })
 

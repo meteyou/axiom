@@ -3,7 +3,8 @@ import { fileURLToPath } from 'node:url'
 import fs from 'node:fs'
 import express from 'express'
 import type { Database } from '@axiom/core'
-import type { AgentCore } from '@axiom/core'
+import { useMcpUserCredentialStores } from '@axiom/core'
+import type { AgentCore, McpConnectionManager } from '@axiom/core'
 import { createAuthRouter } from './routes/auth.js'
 import { createChatRouter } from './routes/chat.js'
 import { createLogsRouter } from './routes/logs.js'
@@ -31,6 +32,7 @@ import type { MemoryConsolidationScheduler } from './memory-consolidation-schedu
 import { createUploadsRouter } from './routes/uploads.js'
 import type { ChatActionRegistry } from './chat-actions.js'
 import { createPushRouter } from './api/modules/push/route.js'
+import { createMcpRouter } from './api/modules/mcp/route.js'
 import { createPushNotifier } from './push/push-notifier.js'
 import type { PushNotifier } from './push/push-notifier.js'
 
@@ -70,6 +72,8 @@ export interface AppOptions {
    * If omitted, the meta endpoint falls back to an empty list.
    */
   getBackgroundTaskToolNames?: () => string[]
+  /** Defaults to the process-wide manager. */
+  mcpConnections?: McpConnectionManager
   taskEventBus?: TaskEventBus | null
   /** Backs the interactive action buttons rendered inside chat messages. */
   chatActions?: ChatActionRegistry | null
@@ -203,6 +207,8 @@ export function createApp(options?: AppOptions): express.Express {
       onAccountsChanged: () => options.onActiveProviderChanged?.(),
     }))
     app.use('/api/secrets', createSecretsRouter({ db: options.db }))
+    useMcpUserCredentialStores(options.db)
+    app.use('/api/mcp', createMcpRouter({ connections: options.mcpConnections }))
     app.use('/api/tts', createTtsRouter(options.db))
     app.use('/api/stt', createSttRouter(options.db))
     app.use('/api/push', createPushRouter({

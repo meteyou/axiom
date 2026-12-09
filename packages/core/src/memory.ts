@@ -6,6 +6,7 @@ import type { SystemPromptSectionKey } from './contracts/compaction.js'
 import { getConfigDir, getDefaultTimezone, getDocsPath, getReadmePath } from './config.js'
 import { getAgentSkillsDir } from './agent-skills.js'
 import { buildPathsBlock, buildSystemRules } from './system-prompt-blocks.js'
+import { buildMcpServersSection, type McpServerPromptEntry } from './mcp-prompt-section.js'
 
 const SOUL_TEMPLATE = `# Soul
 
@@ -881,6 +882,8 @@ export interface SystemPromptOptions {
   availableImageModels?: AvailableImageModelPromptEntry[]
   /** Background thinking level tasks run with when `thinking_level` is omitted. */
   defaultTaskThinkingLevel?: string
+  /** Usable MCP servers, listed in `<mcp_servers>`. */
+  mcpServers?: McpServerPromptEntry[]
 }
 
 export interface SystemPromptSection {
@@ -1026,6 +1029,9 @@ Do not claim to be using a skill unless you actually loaded its SKILL.md in the 
 ${skillEntries}${overflowNote}
 </available_skills>`)
   }
+
+  const mcpSection = buildMcpServersSection(options?.mcpServers ?? [])
+  if (mcpSection) addSection('mcp_servers', mcpSection)
 
   addSection('paths', buildPathsBlock({
     memoryDir: memoryDir ?? getMemoryDir(),

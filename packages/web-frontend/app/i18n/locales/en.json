@@ -18,7 +18,8 @@
     "tasks": "Tasks",
     "cronjobs": "Cronjobs",
     "email": "Email",
-    "account": "Account"
+    "account": "Account",
+    "mcp": "MCP servers"
   },
   "roles": {
     "admin": "Admin",
@@ -110,6 +111,7 @@
           "user_profile": "User profile",
           "available_providers": "Providers & models",
           "available_skills": "Skills",
+          "mcp_servers": "MCP servers",
           "paths": "Paths",
           "language": "Language",
           "other": "Other"
@@ -614,13 +616,6 @@
     "thinkingLevelHint": "How much the chat agent should reason before responding. Higher levels are slower and more expensive. Ignored by models that don't support reasoning.",
     "backgroundThinkingLevel": "Background thinking level",
     "backgroundThinkingLevelHint": "Reasoning level for background task agents, loop detection, fact extraction, memory consolidation, and session summaries.",
-    "experimental": "Experimental",
-    "codemodeSection": "Codemode",
-    "codemodeSectionHint": "Let the agent run a JavaScript script that calls several of its tools at once, so only the script's output reaches the model.",
-    "codemodeTasksEnabled": "Codemode for background tasks",
-    "codemodeMainAgentEnabled": "Codemode for the main agent",
-    "codemodeMainAgentEnabledHint": "The chat agent gets a codemode tool for batching, chaining and filtering tool calls. Applies from the next turn, on every channel; no restart needed.",
-    "codemodeTasksEnabledHint": "Task agents (user, agent-created, cronjob, heartbeat) get a codemode tool for batching, chaining and filtering tool calls. Applies to tasks started after the change; memory consolidation never uses it.",
     "thinkingLevelOptions": {
       "off": "Off (fastest, cheapest)",
       "minimal": "Minimal",
@@ -809,7 +804,8 @@
       "secretsDescription": "Manage encrypted environment variables injected at runtime.",
       "email": "Email",
       "emailDescription": "IMAP/SMTP accounts the agent may use, including permissions and send rules.",
-      "notifications": "Notifications"
+      "notifications": "Notifications",
+      "mcp": "MCP"
     },
     "appearanceLogo": "Logo",
     "appearanceLogoHint": "Shown in the sidebar, on the login page, as the assistant avatar in chat and as the browser tab icon. Applies to every user.",
@@ -1508,12 +1504,7 @@
       "systemPromptPlaceholder": "You are a background task agent. Your task: ...\n\nLeave empty to use the default system prompt.",
       "thinkingLevel": "Thinking level",
       "thinkingLevelDefault": "Default (background thinking level)",
-      "thinkingLevelHelp": "Reasoning effort of the task agent on each run. Only levels the selected model supports are offered.",
-      "codemode": "Scripted tool calls (codemode)",
-      "codemodeInherit": "Inherit (global task setting)",
-      "codemodeOn": "On",
-      "codemodeOff": "Off",
-      "codemodeHelp": "Whether the task agent can batch and chain tool calls in a JavaScript script. Inherit follows the global background-task codemode setting. Tool overrides still apply inside scripts."
+      "thinkingLevelHelp": "Reasoning effort of the task agent on each run. Only levels the selected model supports are offered."
     },
     "badges": {
       "customTools": "custom tools",
@@ -1605,5 +1596,163 @@
     "email_delete": "Delete email",
     "email_send": "Send email",
     "email_download_attachment": "Download attachment"
+  },
+  "mcp": {
+    "title": "MCP servers",
+    "subtitle": "Connect Model Context Protocol servers whose tools the agent calls from codemode scripts.",
+    "addServer": "Add server",
+    "editServer": "Edit server",
+    "empty": "No MCP servers configured yet.",
+    "serverMenu": "Server actions",
+    "enable": "Enable",
+    "disable": "Disable",
+    "columns": {
+      "name": "Name",
+      "command": "Command / URL",
+      "state": "State",
+      "tools": "Tools"
+    },
+    "state": {
+      "connected": "Connected",
+      "connecting": "Connecting",
+      "disconnected": "Disconnected",
+      "failed": "Failed",
+      "disabled": "Disabled",
+      "needs_credential": "Needs credential",
+      "needs_sign_in": "Needs sign-in"
+    },
+    "form": {
+      "description": "A stdio server is a local program that Axiom starts with the given command and runs as the Axiom service user. An HTTP server is a remote service reached by URL.",
+      "name": "Name",
+      "nameHelp": "Letters, digits, \"_\" and \"-\". Tools are named mcp__NAME__TOOL.",
+      "serverDescription": "Description for the agent",
+      "serverDescriptionPlaceholder": "What this server is for, e.g. \"GitHub issues and pull requests of our repos\"",
+      "serverDescriptionHelp": "Shown to the agent in its system prompt so it knows when to use this server. At most 250 characters. Changes apply from the next session.",
+      "command": "Command",
+      "args": "Arguments",
+      "argsHelp": "One argument per line.",
+      "env": "Environment",
+      "envKey": "Variable",
+      "envValue": "Value",
+      "addEnv": "Add variable",
+      "removeEnv": "Remove variable",
+      "envHelp": "Values are passed to the server literally.",
+      "cwd": "Working directory",
+      "cwdHelp": "Optional. Relative paths resolve against the workspace.",
+      "enabled": "Enabled",
+      "enabledHelp": "Disabled servers are not started and their tools are not available.",
+      "transport": "Transport",
+      "transports": {
+        "stdio": "Local (stdio)",
+        "http": "Remote (HTTP)"
+      },
+      "url": "URL",
+      "urlHelp": "The streamable HTTP endpoint of the server. The legacy SSE transport is not supported.",
+      "headers": "Headers",
+      "headerKey": "Header",
+      "headerValue": "Value",
+      "addHeader": "Add header",
+      "removeHeader": "Remove header",
+      "placeholderHelp": "Write ${'{'}NAME{'}'} for a secret; its value is set below and stored encrypted, not in the configuration.",
+      "credentials": "Credentials",
+      "credentialsHelp": "One value per placeholder. Values are stored encrypted and never shown again; leave a field empty to keep the current value.",
+      "credentialNotSet": "Not set",
+      "clearCredential": "Clear value",
+      "oauth": "OAuth client",
+      "oauthHelp": "Servers without an Authorization header sign in with OAuth. Axiom registers itself as \"Axiom\" automatically; enter a client only for services that do not allow that.",
+      "oauthClientId": "Client ID (optional)",
+      "oauthClientSecret": "Client secret",
+      "oauthClientSecretOptional": "Optional",
+      "oauthScope": "Scope (optional)",
+      "oauthScopePlaceholder": "Scopes separated by spaces",
+      "timeout": "Request timeout (seconds)",
+      "timeoutHelp": "How long one request to the server may take. Default: 60 seconds.",
+      "hiddenTools": "Hidden tools",
+      "hiddenToolsHelp": "One entry per line: a tool name, a pattern with * (e.g. delete_*), or !name to show a tool a pattern hides. An exact name wins over a pattern. Hidden tools are not available to the agent.",
+      "test": "Test connection",
+      "testing": "Testing…",
+      "testSuccess": "Connected. The server offers {count} tools.",
+      "testFailed": "Connection failed: {error}",
+      "stderr": "Server output (stderr)",
+      "diagnostics": "Connection error",
+      "tools": "Tools",
+      "toolsHelp": "Switch a tool off to hide it from the agent. Changes apply when you save.",
+      "noTools": "Connect or test the server to see its tools.",
+      "toolVisible": "Available to the agent",
+      "annotations": {
+        "readOnly": "read-only",
+        "destructive": "destructive",
+        "idempotent": "idempotent",
+        "openWorld": "open world"
+      },
+      "credentialMode": "Credential mode",
+      "credentialModes": {
+        "shared": "One credential for everyone",
+        "per_user": "Each user sets their own",
+        "per_user_or_shared": "Own credential, otherwise the shared one"
+      },
+      "credentialModeHelp": {
+        "shared": "Every user works with the values set below.",
+        "per_user": "Each user enters their own values under Settings → MCP. Users without their own credential cannot use this server. Test connection uses your own credential.",
+        "per_user_or_shared": "Users may enter their own values under Settings → MCP; everyone else works with the default values set below."
+      },
+      "sharedShellHint": "Users with shell access may be able to read the credentials of stdio servers, shared and personal ones. For sensitive services use an HTTP server in a personal mode."
+    },
+    "createSuccess": "Server added.",
+    "updateSuccess": "Server updated.",
+    "deleteSuccess": "Server deleted.",
+    "deleteTitle": "Delete MCP server",
+    "deleteConfirm": "Delete the MCP server \"{name}\"? Its connection is closed and its tools are no longer available.",
+    "signIn": {
+      "action": "Sign in",
+      "personalDescription": "Sign in with your own account. Only you use this connection.",
+      "again": "Sign in again",
+      "signOut": "Sign out",
+      "title": "Sign in to {name}",
+      "description": "Sign in on behalf of the instance. Every user without an own sign-in uses this connection.",
+      "open": "Open the sign-in page",
+      "waiting": "Waiting for the sign-in to complete in the other tab…",
+      "pasteLabel": "Redirected URL",
+      "pasteHelp": "After signing in, the browser opens an address that does not load. Copy that full URL from the address bar and paste it here.",
+      "complete": "Complete sign-in",
+      "success": "Signed in.",
+      "signedOut": "Signed out."
+    },
+    "import": {
+      "action": "Import",
+      "title": "Import MCP servers",
+      "description": "Paste an mcpServers snippet from another MCP client. Imported servers use shared credentials.",
+      "snippetLabel": "JSON snippet",
+      "preview": "Preview",
+      "confirm": "Import {count} server(s)",
+      "replace": "Replace the existing server",
+      "placeholders": "Credential inputs: {names}",
+      "success": "Imported {count} server(s)",
+      "status": {
+        "create": "New",
+        "replace": "Replace",
+        "exists": "Already exists",
+        "invalid": "Invalid"
+      }
+    },
+    "personal": {
+      "title": "MCP servers",
+      "description": "MCP servers your agent can use. For servers where each user sets their own credential, enter your values here; they are stored encrypted and visible only to you.",
+      "empty": "No MCP servers are available.",
+      "clear": "Remove my credential",
+      "saved": "Credential saved.",
+      "cleared": "Credential removed.",
+      "mode": {
+        "shared": "Shared credential, managed by the administrator",
+        "per_user": "Your own credential",
+        "per_user_or_shared": "Your own credential, otherwise the shared one"
+      },
+      "source": {
+        "own": "using your credential",
+        "shared": "using the shared credential",
+        "none": "no credential set"
+      }
+    },
+    "ownCredentialCount": "No user has set their own credential | {count} user has set their own credential | {count} users have set their own credential"
   }
 }

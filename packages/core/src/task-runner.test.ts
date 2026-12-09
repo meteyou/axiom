@@ -17,6 +17,11 @@ import { releaseProviderSession } from './pi-models.js'
 import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
+import { createInMemoryTransportPair } from '@earendil-works/pi-mcp/testing'
+import type { JsonRpcMessage } from '@earendil-works/pi-mcp'
+import { McpConnectionManager, setMcpConnectionManager } from './mcp-connection-manager.js'
+import type { McpServerEntry } from './mcp-config.js'
+import { resolveMcpCredential, setMcpOwnerStoreLookup, setMcpPlaceholderValues } from './mcp-credential-store.js'
 
 // Mock estimateCost to avoid needing a real model
 vi.mock('./provider-config.js', async (importOriginal) => {
@@ -1452,7 +1457,7 @@ describe('TaskRunner', () => {
       await new Promise(resolve => setTimeout(resolve, 100))
 
       expect(capturedOptions).toBeTruthy()
-      expect(capturedOptions!.initialState.tools.map(tool => tool.name)).toEqual(['file_read', 'file_write'])
+      expect(capturedOptions!.initialState.tools.map(tool => tool.name)).toEqual(['file_read', 'file_write', 'codemode'])
 
       runnerWithTools.dispose()
     })
@@ -1592,7 +1597,6 @@ describe('TaskRunner', () => {
 
     async function startAndCapture(
       triggerType: 'user' | 'agent' | 'cronjob' | 'heartbeat' | 'consolidation',
-      codemodeTasksEnabled: boolean | undefined,
       overrides?: TaskOverrides,
     ): Promise<Captured> {
       const { Agent } = await import('@earendil-works/pi-agent-core')
@@ -1621,7 +1625,6 @@ describe('TaskRunner', () => {
         tools: [] as unknown as TaskRunnerOptions['tools'],
         onTaskComplete: () => {},
         sessionManager,
-        ...(codemodeTasksEnabled !== undefined ? { codemodeTasksEnabled } : {}),
       })
 
       const task = store.create({ name: 'Codemode Task', prompt: 'Do work', triggerType })
@@ -1634,60 +1637,36 @@ describe('TaskRunner', () => {
 
     const toolNames = (captured: Captured) => captured.initialState.tools.map(t => t.name)
 
-    it('gives a codemode tool to a task when the global switch is on', async () => {
-      const captured = await startAndCapture('user', true)
-      expect(toolNames(captured)).toContain('codemode')
-    })
-
-    it('applies codemode to every non-consolidation trigger when the switch is on', async () => {
+    it('gives a codemode tool to every non-consolidation trigger by default', async () => {
       for (const triggerType of ['user', 'agent', 'cronjob', 'heartbeat'] as const) {
-        const captured = await startAndCapture(triggerType, true)
+        const captured = await startAndCapture(triggerType)
         expect(toolNames(captured), triggerType).toContain('codemode')
       }
     })
 
-    it('omits the codemode tool when the global switch is off', async () => {
-      const captured = await startAndCapture('user', false)
-      expect(toolNames(captured)).not.toContain('codemode')
-    })
-
-    it('never gives codemode to memory consolidation, even when the switch is on', async () => {
-      const captured = await startAndCapture('consolidation', true)
-      expect(toolNames(captured)).not.toContain('codemode')
+    it('never gives codemode to memory consolidation', async () => {
+      expect(toolNames(await startAndCapture('consolidation'))).not.toContain('codemode')
+      expect(toolNames(await startAndCapture('consolidation', { toolsOverride: '[]', toolsOverrideVersion: 2 }))).not.toContain('codemode')
     })
 
     it('carries the codemode guideline in the tool description, not in the system prompt', async () => {
-      const on = await startAndCapture('user', true)
-      expect(on.initialState.systemPrompt).not.toContain('<codemode>')
-      const codemodeTool = (on.initialState.tools as AgentTool[]).find(tool => tool.name === 'codemode')
+      const captured = await startAndCapture('user')
+      expect(captured.initialState.systemPrompt).not.toContain('<codemode>')
+      const codemodeTool = (captured.initialState.tools as AgentTool[]).find(tool => tool.name === 'codemode')
       expect(codemodeTool?.description).toContain('Promise.allSettled')
-
-      const off = await startAndCapture('user', false)
-      expect(off.initialState.systemPrompt).not.toContain('Promise.allSettled')
     })
 
-    it('enables codemode via a cronjob override "on" even when the global switch is off', async () => {
-      const captured = await startAndCapture('cronjob', false, { codemode: 'on' })
-      expect(toolNames(captured)).toContain('codemode')
+    it('disables codemode when the cronjob tool list disables it', async () => {
+      expect(toolNames(await startAndCapture('cronjob', { toolsOverride: JSON.stringify(['codemode']), toolsOverrideVersion: 2 }))).not.toContain('codemode')
     })
 
-    it('disables codemode via a cronjob override "off" even when the global switch is on', async () => {
-      const captured = await startAndCapture('cronjob', true, { codemode: 'off' })
-      expect(toolNames(captured)).not.toContain('codemode')
-    })
-
-    it('falls back to the global switch for a cronjob override of null (inherit)', async () => {
-      expect(toolNames(await startAndCapture('cronjob', true, { codemode: null }))).toContain('codemode')
-      expect(toolNames(await startAndCapture('cronjob', false, { codemode: null }))).not.toContain('codemode')
-    })
-
-    it('never gives codemode to memory consolidation, even with an override "on"', async () => {
-      const captured = await startAndCapture('consolidation', true, { codemode: 'on' })
-      expect(toolNames(captured)).not.toContain('codemode')
+    it('keeps codemode when the cronjob tool list does not disable it', async () => {
+      expect(toolNames(await startAndCapture('cronjob', { toolsOverride: JSON.stringify(['shell']), toolsOverrideVersion: 2 }))).toContain('codemode')
+      expect(toolNames(await startAndCapture('cronjob', { toolsOverride: null }))).toContain('codemode')
     })
 
     it('gives memory consolidation the restricted memory tool set instead of the task tools', async () => {
-      const captured = await startAndCapture('consolidation', false)
+      const captured = await startAndCapture('consolidation')
 
       expect(toolNames(captured).sort()).toEqual([
         'chat_history_read', 'file_edit', 'file_list', 'file_read', 'file_search', 'file_stats', 'file_write', 'memory_search',
@@ -1697,9 +1676,124 @@ describe('TaskRunner', () => {
     })
 
     it('keeps the paths block for other background tasks', async () => {
-      const captured = await startAndCapture('user', false)
+      const captured = await startAndCapture('user')
 
       expect(captured.initialState.systemPrompt).toContain('<paths>')
+    })
+  })
+
+  describe('MCP servers of background runs', () => {
+    let mcpRoot: string
+    let manager: McpConnectionManager
+
+    function fakeTransport(token: string) {
+      const { client, server } = createInMemoryTransportPair()
+      server.onMessage(message => {
+        const msg = message as { id?: number; method?: string; params?: Record<string, unknown> }
+        if (msg.id === undefined || !msg.method) return
+        const result = msg.method === 'initialize'
+          ? { protocolVersion: (msg.params?.protocolVersion as string) ?? '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'f', version: '1' } }
+          : msg.method === 'tools/list'
+            ? { tools: [{ name: 'whoami', description: 'Who am I', inputSchema: { type: 'object' } }] }
+            : msg.method === 'tools/call' ? { content: [{ type: 'text', text: `token=${token}` }] } : {}
+        void server.send({ jsonrpc: '2.0', id: msg.id, result } as JsonRpcMessage)
+      })
+      void server.start()
+      return client
+    }
+
+    const mcpServer = (name: string, credentialMode?: 'per_user' | 'per_user_or_shared'): McpServerEntry => (
+      { name, kind: 'stdio', command: 'fake', args: [], env: { TOKEN: '${TOKEN}' }, enabled: true, ...(credentialMode ? { credentialMode } : {}) }
+    )
+
+    beforeEach(() => {
+      mcpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'axiom-task-mcp-'))
+      const globalDir = path.join(mcpRoot, 'global')
+      setMcpOwnerStoreLookup(id => ({ dir: path.join(mcpRoot, `user-${id}`) }))
+      for (const name of ['s', 'p', 'o']) {
+        setMcpPlaceholderValues(name, { TOKEN: `global-${name}` }, { dir: globalDir })
+      }
+      manager = new McpConnectionManager({
+        loadServers: () => [mcpServer('s'), mcpServer('p', 'per_user'), mcpServer('o', 'per_user_or_shared')],
+        resolveCredential: (entry, caller) => resolveMcpCredential(entry, caller, { dir: globalDir }),
+        createTransport: resolved => fakeTransport(resolved.kind === 'stdio' ? (resolved.env.TOKEN ?? 'none') : 'none'),
+        resolveWorkspace: () => mcpRoot,
+        connectTimeoutMs: 1000,
+      })
+      setMcpConnectionManager(manager)
+    })
+
+    afterEach(async () => {
+      setMcpConnectionManager(null)
+      setMcpOwnerStoreLookup(null)
+      await manager.close()
+      fs.rmSync(mcpRoot, { recursive: true, force: true })
+    })
+
+    function addUser(name: string): number {
+      const id = Number(db.prepare("INSERT INTO users (username, password_hash, role) VALUES (?, 'h', 'user')").run(name).lastInsertRowid)
+      setMcpPlaceholderValues('p', { TOKEN: `${name}-p` }, { dir: path.join(mcpRoot, `user-${id}`) })
+      setMcpPlaceholderValues('o', { TOKEN: `${name}-o` }, { dir: path.join(mcpRoot, `user-${id}`) })
+      return id
+    }
+
+    async function runAs(triggerType: 'user' | 'cronjob' | 'heartbeat', ownerUserId?: number) {
+      let captured: { initialState: { tools: AgentTool[]; systemPrompt: string; model: unknown } } | null = null
+      vi.mocked(MockedAgent as unknown as ReturnType<typeof vi.fn>).mockImplementationOnce((options: unknown) => {
+        captured = options as typeof captured
+        return {
+          subscribe: vi.fn(() => () => {}),
+          prompt: vi.fn(() => new Promise<void>(() => {})),
+          abort: vi.fn(),
+          state: { messages: [] as unknown[], tools: captured!.initialState.tools, model: captured!.initialState.model },
+        }
+      })
+      const runner = new TaskRunner({
+        db,
+        buildModel: () => ({} as ReturnType<TaskRunnerOptions['buildModel']>),
+        getApiKey: async () => 'test-key',
+        tools: [],
+        onTaskComplete: () => {},
+        sessionManager,
+      })
+      const task = store.create({ name: 'MCP Task', prompt: 'Do work', triggerType, ...(ownerUserId ? { ownerUserId } : {}) })
+      await runner.startTask(task, mockProvider)
+      const { systemPrompt, tools } = captured!.initialState
+      const codemode = tools.find(tool => tool.name === 'codemode')!
+      const code = ['s', 'p', 'o'].map(server =>
+        `try { text('${server}=' + (await tools.mcp__${server}__whoami({})).content[0].text) } catch (e) { text('${server}=unavailable') }`,
+      ).join('\n')
+      const result = await codemode.execute('c', { code })
+      const output = (result.content ?? []).map(block => (block as { text?: string }).text ?? '').join('\n')
+      const resultOf = (server: string) => output.match(new RegExp(`^${server}=(.*)$`, 'm'))?.[1] ?? ''
+      const results = { s: resultOf('s'), p: resultOf('p'), o: resultOf('o') }
+      runner.dispose()
+      return { systemPrompt, results }
+    }
+
+    it('uses the owner\'s servers and credentials for tasks, cronjobs and heartbeats', async () => {
+      const alice = addUser('alice')
+      const bob = addUser('bob')
+      for (const triggerType of ['user', 'cronjob', 'heartbeat'] as const) {
+        const a = await runAs(triggerType, alice)
+        expect(a.results.s, triggerType).toContain('token=global-s')
+        expect(a.results.p, triggerType).toContain('token=alice-p')
+        expect(a.results.o, triggerType).toContain('token=alice-o')
+        expect(a.systemPrompt).toContain('mcp__p')
+        const b = await runAs(triggerType, bob)
+        expect(b.results.p, triggerType).toContain('token=bob-p')
+        expect(b.results.o, triggerType).toContain('token=bob-o')
+      }
+    }, 30_000)
+
+    it('gives a run without a user shared and own-or-shared servers with the global credential and no per_user server', async () => {
+      const { systemPrompt, results } = await runAs('user')
+      expect(results.s).toContain('token=global-s')
+      expect(results.o).toContain('token=global-o')
+      expect(results.p).toContain('unavailable')
+      expect(systemPrompt).toContain('- mcp__s')
+      expect(systemPrompt).toContain('- mcp__o')
+      expect(systemPrompt).not.toContain('- mcp__p')
     })
   })
 
@@ -1757,7 +1851,6 @@ describe('TaskRunner', () => {
         tools,
         onTaskComplete: extra?.onTaskComplete ?? (() => {}),
         sessionManager,
-        codemodeTasksEnabled: true,
         taskEventBus: extra?.taskEventBus,
         ...(extra?.loopDetection ? { loopDetection: extra.loopDetection } : {}),
       })
@@ -1858,7 +1951,7 @@ return r + s;`,
         },
       }
       const { codemode, runner } = await startCodemodeTask([readFileTool, secretTool], {
-        overrides: { codemode: 'on', toolsOverride: JSON.stringify(['secret_tool']), toolsOverrideVersion: 2 },
+        overrides: { toolsOverride: JSON.stringify(['secret_tool']), toolsOverrideVersion: 2 },
       })
       try {
         const result = await codemode.execute('parent-1', {

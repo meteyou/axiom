@@ -77,6 +77,7 @@ This repo has two documentation trees — keep them strictly separated:
 Current contributor docs:
 - `agent_docs/architecture-conventions.md` — package boundaries, backend/frontend layering, TurnRunner, session model, verification commands
 - `agent_docs/multi-user-architecture.md` — `UserScope`, per-user runtime pool, scoped tools, `AccessPolicy`
+- `agent_docs/mcp-architecture.md` — MCP config store, credential owners and modes, connection manager, script-only tools, prompt section, OAuth sign-in
 - `agent_docs/session-prompt-and-action-tools.md` — per-session system prompt/tool snapshot, per-turn context, action-tool toolkit, legacy tool names
 
 When adding a new doc, ask: *Will an end user or the runtime agent ever read this?* If yes → `docs/`. If no → `agent_docs/`.

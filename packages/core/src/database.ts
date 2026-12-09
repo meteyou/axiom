@@ -8,7 +8,7 @@ import { initContextCompactionsTable } from './compaction-store.js'
 import { initPushSubscriptionsTable } from './push-subscriptions.js'
 import { migrateEmailAccountOwners } from './email-account-store.js'
 import { migrateTaskOwners } from './task-store.js'
-import { migrateScheduledTaskOwners, migrateScheduledTaskToolOverrides } from './scheduled-task-store.js'
+import { migrateScheduledTaskCodemodeOverrides, migrateScheduledTaskOwners, migrateScheduledTaskToolOverrides } from './scheduled-task-store.js'
 import { migrateSessionOwners } from './session-owners.js'
 import { migrateMemoryLifecycleColumns } from './memories-store.js'
 import { initFactExtractionCursorsTable } from './fact-extraction-cursor-store.js'
@@ -755,6 +755,7 @@ export function initDatabase(dbPath?: string): Database {
   migrateTaskOwners(db)
   migrateScheduledTaskOwners(db)
   migrateScheduledTaskToolOverrides(db)
+  migrateScheduledTaskCodemodeOverrides(db)
   migrateSessionOwners(db)
   migrateEmailSendLogOwners(db)
   migrateEmailAccountOwners(db)

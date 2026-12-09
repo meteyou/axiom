@@ -75,7 +75,7 @@ export type { SkillPromptEntry } from './memory.js'
 export type { ConsolidationResult } from './memory-consolidation.js'
 export { createMemorySnapshot, DEFAULT_MEMORY_SNAPSHOT_RETENTION } from './memory-snapshot.js'
 export type { MemorySnapshotResult } from './memory-snapshot.js'
-export { resolveUserScope, resolveUserPaths, getBootstrapAdminId, isMultiUser, checkUsernameAvailable, createUserFolders, markWorkspaceProvisioned, migrateLegacyUserProfiles } from './user-scope.js'
+export { resolveUserScope, resolveUserPaths, getBootstrapAdminId, isMultiUser, checkUsernameAvailable, createUserFolders, markWorkspaceProvisioned, migrateLegacyUserProfiles, useMcpUserCredentialStores } from './user-scope.js'
 export type { UserScope, UserRole, UserPaths } from './user-scope.js'
 export {
   getGlobalChatDefaults,
@@ -383,7 +383,85 @@ export type {
   CodemodeNestedCallEnd,
   CodemodeNestedCallObserver,
   CodemodeNestedCallSnapshot,
+  NamespacedAgentTool,
+  ScriptToolSource,
 } from './codemode-tool.js'
+export type { ToolNamespace } from './tool-search.js'
+export {
+  MCP_CONFIG_FILE,
+  McpServerConfigError,
+  deleteMcpServer,
+  getMcpConfigPath,
+  loadMcpServers,
+  parseMcpServers,
+  applyMcpPlaceholders,
+  mcpServerPlaceholders,
+  mcpServerUsesOAuth,
+  isMcpToolHidden,
+  isMcpCredentialMode,
+  mcpCredentialMode,
+  MCP_CREDENTIAL_MODES,
+  saveMcpServer,
+  setMcpServerEnabled,
+} from './mcp-config.js'
+export type { McpCredentialMode, McpHttpServerEntry, McpHttpServerInput, McpOAuthClientConfig, McpServerEntry, McpServerInput, McpStdioServerEntry, McpStdioServerInput } from './mcp-config.js'
+export {
+  MCP_GLOBAL_OWNER,
+  MCP_NEEDS_SIGN_IN_TEXT,
+  McpConnectionManager,
+  McpServerUnavailableError,
+  getMcpConnectionManager,
+  mcpCallerFor,
+  setMcpConnectionManager,
+} from './mcp-connection-manager.js'
+export type {
+  McpConnection,
+  McpConnectionInfo,
+  McpConnectionManagerOptions,
+  McpConnectionState,
+  McpCredentialResolution,
+  McpCredentialOwner,
+  McpTestResult,
+} from './mcp-connection-manager.js'
+export {
+  MCP_CREDENTIALS_FILE,
+  deleteMcpCredentials,
+  getMcpPlaceholderStatus,
+  loadMcpOAuthClientSecret,
+  loadMcpPlaceholderValues,
+  renameMcpCredentials,
+  setMcpOAuthClientSecret,
+  resolveMcpCredential,
+  setMcpPlaceholderValues,
+  setMcpOwnerStoreLookup,
+  setMcpOwnerStoreList,
+  deleteMcpCredentialsEverywhere,
+  deleteMcpOAuthStateEverywhere,
+  deleteMcpPersonalCredentialsEverywhere,
+  renameMcpCredentialsEverywhere,
+  deleteAllMcpCredentials,
+  hasCompleteMcpCredential,
+  countMcpOwnCredentials,
+  mcpCredentialStoreForOwner,
+  mcpUserCredentialStoreOptions,
+  MCP_SETTINGS_TAB_HINT,
+} from './mcp-credential-store.js'
+export type { McpCredentialStoreOptions } from './mcp-credential-store.js'
+export type { McpPlaceholderStatus, McpResolvedCredential } from './mcp-credential-store.js'
+export {
+  MCP_OAUTH_CLIENT_NAME,
+  MCP_OAUTH_LOOPBACK_REDIRECT_URL,
+  completeMcpOAuthSignIn,
+  createMcpOAuthStore,
+  mcpOAuthResponseFromUrl,
+  startMcpOAuthSignIn,
+  deleteMcpOAuthState,
+  hasMcpOAuthTokens,
+  mcpOAuthSettings,
+} from './mcp-oauth.js'
+export type { McpOAuthAuthorization, McpOAuthSignInOptions, McpOAuthSignInStart } from './mcp-oauth.js'
+export { createMcpAgentTool, createMcpScriptToolSource } from './mcp-tools.js'
+export { buildMcpServersSection, MCP_SERVER_DESCRIPTION_MAX_CHARS, MCP_SERVERS_SECTION_MAX_CHARS } from './mcp-prompt-section.js'
 export {
   TURN_ERROR_KIND,
   buildTurnErrorMetadata,
@@ -641,7 +719,7 @@ export type {
 } from './email-approval.js'
 export type { EmailApprovalNotifier } from './email-approval-notifier.js'
 export { ScheduledTaskStore, initScheduledTasksTable, migrateScheduledTaskOwners } from './scheduled-task-store.js'
-export type { ScheduledTask, ScheduledTaskActionType, ScheduledTaskCodemode, CreateScheduledTaskInput, UpdateScheduledTaskInput, ScheduledTaskListFilters } from './scheduled-task-store.js'
+export type { ScheduledTask, ScheduledTaskActionType, CreateScheduledTaskInput, UpdateScheduledTaskInput, ScheduledTaskListFilters } from './scheduled-task-store.js'
 export { TaskScheduler } from './task-scheduler.js'
 export type { TaskSchedulerOptions } from './task-scheduler.js'
 export { createScheduleReadTool, createScheduleWriteTool } from './schedule-tools.js'

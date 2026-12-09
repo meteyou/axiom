@@ -112,14 +112,13 @@ describe('background task tools rebuild on email account change', () => {
     expect(toolNames).toContain('task_write')
   })
 
-  it('never lists codemode among the background task tools, even when the task switch is on', async () => {
+  it('lists codemode among the background task tools', async () => {
     const configDir = path.join(tempDataDir, 'config')
     fs.mkdirSync(configDir, { recursive: true })
-    fs.writeFileSync(path.join(configDir, 'settings.json'), JSON.stringify({ codemode: { tasks: true } }))
 
     composition = await createRuntimeComposition({ logger: silentLogger })
 
-    expect(composition.getBackgroundTaskToolNames()).not.toContain('codemode')
+    expect(composition.getBackgroundTaskToolNames()).toContain('codemode')
   })
 })
 

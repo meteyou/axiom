@@ -85,6 +85,8 @@
 
           <NotificationSettingsTab v-else-if="activeTab === 'notifications'" />
 
+          <McpPersonalSettingsTab v-else-if="activeTab === 'mcp'" />
+
           <div v-else-if="!isAdmin && activeTab === 'email'">
             <div class="mb-8">
               <h2 class="text-lg font-semibold tracking-tight text-foreground">
@@ -431,35 +433,6 @@
                   <p class="text-xs text-muted-foreground">{{ $t('settings.thinkingLevelHint') }}</p>
                 </div>
 
-                <!-- ─── Codemode (experimental) ─── -->
-                <Separator />
-
-                <div>
-                  <h3 class="text-base font-semibold tracking-tight text-foreground">
-                    {{ $t('settings.codemodeSection') }}
-                    <Badge variant="outline" class="ml-2 align-middle text-[10px] font-medium uppercase tracking-wide">
-                      {{ $t('settings.experimental') }}
-                    </Badge>
-                  </h3>
-                  <p class="mt-1 text-sm text-muted-foreground">
-                    {{ $t('settings.codemodeSectionHint') }}
-                  </p>
-                </div>
-
-                <div class="flex items-center justify-between rounded-lg border border-border px-4 py-3">
-                  <div class="flex flex-col gap-0.5 pr-4">
-                    <Label for="codemode-main-agent-enabled" class="cursor-pointer">
-                      {{ $t('settings.codemodeMainAgentEnabled') }}
-                    </Label>
-                    <p class="text-xs text-muted-foreground">
-                      {{ $t('settings.codemodeMainAgentEnabledHint') }}
-                    </p>
-                  </div>
-                  <Switch
-                    id="codemode-main-agent-enabled"
-                    v-model:checked="form.codemode.mainAgent"
-                  />
-                </div>
 
                 <!-- ─── Storage ─── -->
                 <Separator />
@@ -1497,37 +1470,6 @@
                   <p class="text-xs text-muted-foreground">{{ $t('settings.backgroundThinkingLevelHint') }}</p>
                 </div>
 
-                <!-- ─── Codemode (experimental) ─── -->
-                <Separator />
-
-                <div>
-                  <h3 class="text-base font-semibold tracking-tight text-foreground">
-                    {{ $t('settings.codemodeSection') }}
-                    <Badge variant="outline" class="ml-2 align-middle text-[10px] font-medium uppercase tracking-wide">
-                      {{ $t('settings.experimental') }}
-                    </Badge>
-                  </h3>
-                  <p class="mt-1 text-sm text-muted-foreground">
-                    {{ $t('settings.codemodeSectionHint') }}
-                  </p>
-                </div>
-
-                <div class="flex items-center justify-between rounded-lg border border-border px-4 py-3">
-                  <div class="flex flex-col gap-0.5 pr-4">
-                    <Label for="codemode-tasks-enabled" class="cursor-pointer">
-                      {{ $t('settings.codemodeTasksEnabled') }}
-                    </Label>
-                    <p class="text-xs text-muted-foreground">
-                      {{ $t('settings.codemodeTasksEnabledHint') }}
-                    </p>
-                  </div>
-                  <Switch
-                    id="codemode-tasks-enabled"
-                    v-model:checked="form.codemode.tasks"
-                  />
-                </div>
-
-                <Separator />
 
                 <div>
                   <h3 class="text-base font-semibold tracking-tight text-foreground">
@@ -1744,8 +1686,9 @@ import SettingsCompactionSection from '~/features/settings/components/SettingsCo
 import UserAgentSettingsTab from './UserAgentSettingsTab.vue'
 import UserHeartbeatSettingsTab from './UserHeartbeatSettingsTab.vue'
 import NotificationSettingsTab from './NotificationSettingsTab.vue'
+import McpPersonalSettingsTab from '~/features/mcp/components/McpPersonalSettingsTab.vue'
 import { filterSettingsTabsByRole, resolveSettingsTab, type SettingsTabId } from '~/utils/settingsTabs'
-import type { MemoryConsolidationSettings, FactExtractionSettings, HealthMonitorNotificationToggles, HealthMonitorSettings, AgentHeartbeatSettings, TasksSettings, CodemodeSettings, ImageGenerationSettings, TtsSettings, SttSettings, UploadsSettings, TelegramSettings, WatchdogSettings, RetrySettings, CompactionSettings, AppearanceSettings } from '~/composables/useSettings'
+import type { MemoryConsolidationSettings, FactExtractionSettings, HealthMonitorNotificationToggles, HealthMonitorSettings, AgentHeartbeatSettings, TasksSettings, ImageGenerationSettings, TtsSettings, SttSettings, UploadsSettings, TelegramSettings, WatchdogSettings, RetrySettings, CompactionSettings, AppearanceSettings } from '~/composables/useSettings'
 import type { TelegramUser } from '~/composables/useTelegramUsers'
 
 /* ── Auth ── */
@@ -1772,7 +1715,7 @@ const activeTab = computed<TabId>({
 })
 
 /** Tabs that save through the page-level button; the others manage their own state. */
-const usesGlobalSave = computed(() => !['secrets', 'email', 'notifications'].includes(activeTab.value))
+const usesGlobalSave = computed(() => !['secrets', 'email', 'notifications', 'mcp'].includes(activeTab.value))
 
 const tabs = computed(() => filterSettingsTabsByRole([
   { id: 'agent' as TabId, icon: 'bot', label: t('settings.tabs.agent') },
@@ -1781,6 +1724,7 @@ const tabs = computed(() => filterSettingsTabsByRole([
   { id: 'email' as TabId, icon: 'mail', label: t('settings.tabs.email') },
   { id: 'healthMonitor' as TabId, icon: 'activity', label: t('settings.tabs.healthMonitor') },
   { id: 'imageGeneration' as TabId, icon: 'image', label: t('settings.tabs.imageGeneration') },
+  { id: 'mcp' as TabId, icon: 'server', label: t('settings.tabs.mcp') },
   { id: 'memory' as TabId, icon: 'brain', label: t('settings.tabs.memory') },
   { id: 'notifications' as TabId, icon: 'bell', label: t('settings.tabs.notifications') },
   { id: 'secrets' as TabId, icon: 'key', label: t('settings.tabs.secrets') },
@@ -2042,7 +1986,6 @@ interface SettingsForm {
   factExtraction: FactExtractionSettings
   agentHeartbeat: AgentHeartbeatSettings
   tasks: TasksSettings
-  codemode: CodemodeSettings
   imageGeneration: ImageGenerationSettings
   tts: TtsSettings
   stt: SttSettings
@@ -2104,7 +2047,6 @@ function hydrateForm() {
       },
       statusUpdates: { ...s.tasks.statusUpdates },
     },
-    codemode: { ...s.codemode },
     imageGeneration: { ...s.imageGeneration },
     tts: { ...s.tts },
     stt: {

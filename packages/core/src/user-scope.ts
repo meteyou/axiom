@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import type { Database } from './database.js'
 import { isValidUsername } from './username.js'
+import { mcpUserCredentialStoreOptions, setMcpOwnerStoreList, setMcpOwnerStoreLookup } from './mcp-credential-store.js'
 import { getWorkspaceDir } from './workspace.js'
 import { resolveEffectiveSettings, type EffectiveUserSettings } from './user-settings.js'
 
@@ -162,4 +163,19 @@ export function resolveUserScope(db: Database, userId: number | string): UserSco
     paths: resolveUserPaths(identity.username, identity.isBootstrapAdmin),
     settings: resolveEffectiveSettings(db, identity),
   }
+}
+
+/** Lets MCP credential resolution find a user's personal credential store by user id. */
+export function useMcpUserCredentialStores(db: Database): void {
+  setMcpOwnerStoreLookup(owner => {
+    const scope = resolveUserScope(db, owner)
+    return scope ? mcpUserCredentialStoreOptions(scope.paths) : null
+  })
+  setMcpOwnerStoreList(() => {
+    const rows = db.prepare('SELECT id FROM users WHERE deleted_at IS NULL').all() as Array<{ id: number }>
+    return rows.flatMap(row => {
+      const scope = resolveUserScope(db, row.id)
+      return scope ? [{ owner: String(row.id), store: mcpUserCredentialStoreOptions(scope.paths) }] : []
+    })
+  })
 }

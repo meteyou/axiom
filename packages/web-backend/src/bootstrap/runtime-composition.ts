@@ -1,10 +1,17 @@
 import {
+  CODEMODE_TOOL_NAME,
   AgentCore,
   type UserToolsContext,
   AgentHeartbeatService,
   buildModel,
   createScopedTools,
   getBootstrapAdminId,
+  getMcpConnectionManager,
+  getWorkspaceDir,
+  MCP_GLOBAL_OWNER,
+  McpConnectionManager,
+  setMcpConnectionManager,
+  useMcpUserCredentialStores,
   migrateLegacyUserProfiles,
   migrateLegacyVoiceSettings,
   resolveUserPaths,
@@ -397,6 +404,19 @@ export async function createRuntimeComposition(options: RuntimeCompositionOption
     logger.log(`[axiom] Moved legacy profiles into personal folders: ${movedProfiles.join(', ')}`)
   }
   migrateLegacyVoiceSettings(logger)
+
+  useMcpUserCredentialStores(db)
+  setMcpConnectionManager(new McpConnectionManager({
+    logger: console,
+    resolveWorkspace: owner => {
+      if (owner === MCP_GLOBAL_OWNER) return getWorkspaceDir()
+      const scope = resolveUserScope(db, owner)
+      if (!scope) throw new Error(`MCP credential owner "${owner}" is not a user`)
+      return scope.paths.workspace
+    },
+  }))
+  const mcpConnections = getMcpConnectionManager()
+  mcpConnections.warmUp()
 
   logger.log('[axiom] Injecting global secrets into environment...')
   injectSecretsIntoEnv()
@@ -985,7 +1005,7 @@ export async function createRuntimeComposition(options: RuntimeCompositionOption
       paths: resolveUserPaths('admin', true),
       settings: { chatModel: null, thinkingLevel: 'off', language: 'en', timezone: 'UTC' },
     }
-    return createScopedTools(scope ?? fallbackScope, taskScopedToolsDeps).map(tool => tool.name)
+    return [...createScopedTools(scope ?? fallbackScope, taskScopedToolsDeps).map(tool => tool.name), CODEMODE_TOOL_NAME]
   }
 
   // Wrap the schedule boundary so deleting a cronjob also evicts its
@@ -1427,6 +1447,7 @@ export async function createRuntimeComposition(options: RuntimeCompositionOption
       agentHeartbeatService.stop()
       uploadCleanupService.stop()
       taskRuntime.schedules.stop()
+      await mcpConnections.close()
 
       unregisterTelegramEmailApproval?.()
       unregisterTelegramEmailApproval = null

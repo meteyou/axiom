@@ -49,6 +49,9 @@ Resolved by `getConfigDir()` in `packages/core/src/config.ts`. Default templates
 | `providers.json` | `provider-config.ts` (`ProviderConfig`, `OAuthCredentials` — encrypted with `ENCRYPTION_KEY`) | Web UI Providers page | [Web UI → Providers](../web-ui/providers) |
 | `settings.json` | `contracts/settings.ts` (full schema) + defaults in `config.ts` `TEMPLATES['settings.json']` | Web UI Settings pages | [`reference/settings`](./settings) for the schema; [Settings](../settings/) for per-section meaning |
 | `secrets.json` | AES-256-GCM-encrypted blob (Brave key, OAuth tokens, etc.) | Secrets API | [Settings → Secrets](../settings/secrets) |
+| `mcp-servers.json` | `{ mcpServers: { <name>: { command, args, env, cwd \| url, headers, oauth, credentialMode, hiddenTools, timeout, description, enabled } } }` (`mcp-config.ts`) | Web UI MCP servers page | [MCP Servers](../concepts/mcp#configuration-file) |
+| `mcp-credentials.json` | Shared MCP credentials (placeholder values, OAuth tokens, OAuth client secret), each AES-256-GCM-encrypted; mode `0600`. Kept apart from `secrets.json` so these values never reach the shell environment | Web UI MCP servers page | [MCP Servers](../concepts/mcp#credentials) |
+| `mcp-credentials.own.json` | The bootstrap admin's personal MCP credentials (same format) | Settings → MCP | [Settings → MCP](../settings/mcp) |
 | `skills.json` | `{ skills: [{ source, enabled, env }] }` | Web UI Skills page | [Web UI → Skills](../web-ui/skills) |
 | `vapid.json` | `{ publicKey, privateKey, createdAt, subject? }`, generated on first start by `loadOrCreateVapidKeys()` (`web-backend/src/push/vapid-keys.ts`); mode `0600` | Backend (once); `VAPID_*` env vars override it | [App & Push Notifications](../guide/push-notifications#server-configuration) |
 | `telegram.json` | Stored separately from `settings.json` (see comment in `contracts/settings.ts:150`) | Web UI Telegram settings | [Settings → Telegram](../settings/telegram) |
@@ -97,6 +100,7 @@ The bootstrap admin (the oldest admin account, normally the first one) keeps all
 /data/users/<username>/
 ├── PROFILE.md       ← the user's profile
 ├── HEARTBEAT.md     ← the user's heartbeat tasks
+├── mcp-credentials.json ← the user's own MCP credentials (encrypted)
 └── daily/           ← the user's session summaries
 /workspace/<username>/   ← the user's workspace (default cwd for shell and file tools)
 ```
