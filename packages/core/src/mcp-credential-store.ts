@@ -198,6 +198,11 @@ export function renameMcpCredentialsEverywhere(from: string, to: string, globalS
   for (const { store } of ownerStoreList()) renameMcpCredentials(from, to, store)
 }
 
+/** Removes everyone's personal credentials of a server, for example when it switches to `shared`. */
+export function deleteMcpPersonalCredentialsEverywhere(server: string): void {
+  for (const { store } of ownerStoreList()) deleteMcpCredentials(server, store)
+}
+
 /** Removes a server's OAuth state from the `global` store and from every user's store. */
 export function deleteMcpOAuthStateEverywhere(server: string, globalStore: McpCredentialStoreOptions = {}): void {
   for (const store of [globalStore, ...ownerStoreList().map(entry => entry.store)]) {

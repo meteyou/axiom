@@ -16,6 +16,7 @@ import {
   deleteMcpCredentials,
   deleteMcpCredentialsEverywhere,
   deleteMcpOAuthStateEverywhere,
+  deleteMcpPersonalCredentialsEverywhere,
   deleteMcpServer,
   getMcpConnectionManager,
   getMcpPlaceholderStatus,
@@ -411,6 +412,7 @@ export function createMcpService(options: McpServiceOptions = {}) {
       renameMcpCredentialsEverywhere(previousName, name)
       const previousUrl = previous?.kind === 'http' ? previous.url : null
       if (previousUrl !== null && (entry.kind !== 'http' || entry.url !== previousUrl)) deleteMcpOAuthStateEverywhere(name)
+      if (previous && mcpCredentialMode(entry) === 'shared' && mcpCredentialMode(previous) !== 'shared') deleteMcpPersonalCredentialsEverywhere(name)
       saveClientSecret(name, body)
       await connections().reload()
       return toView(find(name))
