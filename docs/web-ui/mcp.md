@@ -15,7 +15,7 @@ One row per configured server:
 | **State** | **Connected**, **Connecting**, **Disconnected**, **Failed**, **Needs credential**, **Needs sign-in** or **Disabled**. A failed server shows the error text below the badge. |
 | **Tools** | Number of tools the server offers while it is connected. |
 
-The state is that of the shared connection. For servers in a personal credential mode, the row also shows how many users have set their own credential.
+The state is that of the shared connection. A server in the mode "Each user sets their own" has no shared connection; it shows **Connected** while at least one user's connection is open, otherwise **Disconnected**. For servers in a personal credential mode, the row also shows how many users have set their own credential.
 
 While a server is connecting, the list refreshes on its own until the state settles.
 
@@ -48,7 +48,7 @@ Write `${NAME}` for every secret instead of the value itself; only then is it st
 Users with shell access may be able to read the credentials of stdio servers, shared and personal ones. For sensitive services use an HTTP server in a personal mode. A stdio server runs as the Axiom service user — add only servers you trust. See [Security](../concepts/mcp#security).
 :::
 
-**Test connection** connects once with the values in the form, without saving. It reports the number of tools or the error, with the server's error output (stderr) for stdio servers.
+**Test connection** connects once with the values in the form, without saving. A server in the mode "Each user sets their own" is tested with your own credential from [Settings → MCP](../settings/mcp). It reports the number of tools or the error, with the server's error output (stderr) for stdio servers.
 
 Saving applies the change immediately: a new server is started, an edited server is restarted, a disabled server is stopped and its tools disappear from the agent's tool search. Deleting a server stops it and removes it and its credentials.
 

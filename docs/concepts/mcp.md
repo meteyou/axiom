@@ -41,7 +41,7 @@ Each server has one of three credential modes:
 - A personal credential counts only when it is complete: all placeholders have a value, or the OAuth sign-in has finished.
 - Background tasks and cronjobs use their owner's credentials. A run that belongs to no user only uses shared credentials; `per_user` servers are unavailable there.
 - Admins see how many users have set their own credential for a server, never the values.
-- Changing a server's mode to `shared` removes the personal credentials of all users for it. Deleting a server removes its shared and personal credentials. Deleting a user removes that user's personal credentials.
+- Changing a server's mode to `shared` removes the personal credentials and sign-ins of all users for it. Changing an HTTP server's URL removes all its OAuth sign-ins, shared and personal: tokens are never sent to a different URL. Deleting a server removes its shared and personal credentials. Deleting a user removes that user's personal credentials.
 - Credentials set or changed mid-session apply from the next script.
 
 ### OAuth sign-in

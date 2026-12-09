@@ -37,11 +37,12 @@ A server without placeholders and without OAuth always resolves to `global`. "Co
 One process-wide `McpConnectionManager` (`getMcpConnectionManager`), with one **slot per (server, effective owner)**. Shared servers therefore have a single `global` connection for all users; personal servers one per user.
 
 - `connect(server, caller)` resolves the credential, picks the slot and dedupes concurrent connects (`pending`). Incomplete credential → state `needs_credential` and `McpServerUnavailableError` whose text names *Settings → MCP* for personal modes. A 401/auth-required on an OAuth server → `needs_sign_in`.
-- `warmUp()` connects `global` slots of enabled servers in the background at startup; personal slots connect lazily.
+- `warmUp()` connects `global` slots of enabled non-`per_user` servers in the background at startup; personal slots connect lazily. A failing server is logged and never stops the others (`warmUp`/`reload` also survive a throwing credential lookup).
+- The admin view of a `per_user` server uses `getPerUserConnectionInfo`: connected (with tools) while any user's slot is open. Admin **Test connection** of a `per_user` server uses the admin's own credential and OAuth state.
 - Personal slots close after `MCP_DEFAULT_IDLE_TIMEOUT_MS` (10 min) without calls; `track()` keeps a slot open while calls run. `global` slots never idle-close.
 - `reload()` re-reads config and credentials and closes slots whose server entry, effective owner or credential hash changed. The backend calls it after every config or credential write, so changes apply without restart and a credential set mid-session works in the next script.
 - Transient connect errors (network `TypeError`, retryable HTTP statuses) are retried with backoff. Request timeout = `server.timeoutMs ?? 60 s`.
-- stdio servers start with `cwd` relative to the owner's workspace (`resolveWorkspace(owner)`), and the workspace is announced as MCP root. stderr tail is kept for diagnostics.
+- stdio servers start with `cwd` relative to the owner's workspace (`resolveWorkspace(owner)`, wired to `UserScope.paths.workspace` in `runtime-composition.ts`; the shared workspace for `global`), and the workspace is announced as MCP root. stderr tail is kept for diagnostics.
 - `test(server, values, owner)` opens a temporary, untracked connection for *Test connection*; it never touches saved slots.
 - `tools/list_changed` notifications refresh the tool list and fire `onToolsChanged`.
 - `getUsableServers(owner)` = enabled servers whose credential resolves complete for that caller; used for the prompt section.
@@ -62,7 +63,7 @@ MCP tools are never in the provider tool list (prompt cache, request size). `cre
 
 ## OAuth sign-in (`mcp-oauth.ts`, backend `api/modules/mcp/service.ts`)
 
-- State per (server, owner) lives in that owner's credential store via `createMcpOAuthStore`; token refreshes are serialized per (server, owner) because rotating refresh tokens break under parallel refresh.
+- State per (server, owner) lives in that owner's credential store via `createMcpOAuthStore`. The state records the server URL; `loadMcpOAuthState` ignores state saved for another URL, a store never overwrites state of another URL (a test against a changed URL keeps its state in memory), and changing a server's URL deletes all its OAuth state. Switching a server to `shared` deletes everyone's personal credentials for it; token refreshes are serialized per (server, owner) because rotating refresh tokens break under parallel refresh.
 - Client: dynamic client registration as "Axiom", or a pre-registered `oauth.clientId` (+ secret from the `global` store, + scope).
 - Two-step flow: `start` returns the authorization URL (or `authorized` if stored tokens refresh), `complete` exchanges the code. The backend keeps the pending sign-in in memory keyed by `loginId` and bound to the starting user.
 - Redirect target: `<origin>/api/mcp/oauth/callback` when the browser origin is HTTPS or localhost; otherwise `http://127.0.0.1/callback` and the user pastes the redirected URL (`mcpOAuthResponseFromUrl` checks path and `state`).
