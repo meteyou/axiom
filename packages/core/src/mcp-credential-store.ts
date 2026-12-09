@@ -279,7 +279,8 @@ export function resolveMcpCredential(
   const own = (): McpResolvedCredential => {
     const stored = store && placeholders.length > 0 ? loadMcpPlaceholderValues(server.name, store) : {}
     const { values, missing } = collect(placeholders, stored)
-    return { owner: caller, complete: store !== null && missing.length === 0, missing: store ? missing : placeholders, values }
+    const complete = store !== null && (placeholders.length > 0 ? missing.length === 0 : hasCompleteMcpCredential(server, store))
+    return { owner: caller, complete, missing: store ? missing : placeholders, values }
   }
   if (hasCredential && mode === 'per_user') return own()
   if (hasCredential && mode === 'per_user_or_shared' && store && hasCompleteMcpCredential(server, store)) return own()
