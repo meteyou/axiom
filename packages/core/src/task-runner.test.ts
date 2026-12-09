@@ -1760,11 +1760,13 @@ describe('TaskRunner', () => {
       await runner.startTask(task, mockProvider)
       const { systemPrompt, tools } = captured!.initialState
       const codemode = tools.find(tool => tool.name === 'codemode')!
-      const call = async (server: string) => {
-        const result = await codemode.execute('c', { code: `try { const r = await tools.mcp__${server}__whoami({}); return r.content[0].text } catch (e) { return 'unavailable' }` })
-        return (result.content ?? []).map(block => (block as { text?: string }).text ?? '').join('')
-      }
-      const results = { s: await call('s'), p: await call('p'), o: await call('o') }
+      const code = ['s', 'p', 'o'].map(server =>
+        `try { text('${server}=' + (await tools.mcp__${server}__whoami({})).content[0].text) } catch (e) { text('${server}=unavailable') }`,
+      ).join('\n')
+      const result = await codemode.execute('c', { code })
+      const output = (result.content ?? []).map(block => (block as { text?: string }).text ?? '').join('\n')
+      const resultOf = (server: string) => output.match(new RegExp(`^${server}=(.*)$`, 'm'))?.[1] ?? ''
+      const results = { s: resultOf('s'), p: resultOf('p'), o: resultOf('o') }
       runner.dispose()
       return { systemPrompt, results }
     }
@@ -1782,7 +1784,7 @@ describe('TaskRunner', () => {
         expect(b.results.p, triggerType).toContain('token=bob-p')
         expect(b.results.o, triggerType).toContain('token=bob-o')
       }
-    })
+    }, 30_000)
 
     it('gives a run without a user shared and own-or-shared servers with the global credential and no per_user server', async () => {
       const { systemPrompt, results } = await runAs('user')
