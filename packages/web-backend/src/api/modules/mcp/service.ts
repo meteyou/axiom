@@ -15,6 +15,7 @@ import {
   countMcpOwnCredentials,
   deleteMcpCredentials,
   deleteMcpCredentialsEverywhere,
+  deleteMcpOAuthStateEverywhere,
   deleteMcpServer,
   getMcpConnectionManager,
   getMcpPlaceholderStatus,
@@ -134,7 +135,7 @@ export function createMcpService(options: McpServiceOptions = {}) {
   function toView(server: McpServerEntry): McpServerView {
     const oauth = mcpServerUsesOAuth(server)
       ? {
-          signedIn: hasMcpOAuthTokens(server.name),
+          signedIn: hasMcpOAuthTokens(server),
           clientId: server.oauth?.clientId ?? null,
           scope: server.oauth?.scope ?? null,
           hasClientSecret: !!loadMcpOAuthClientSecret(server.name),
@@ -162,7 +163,7 @@ export function createMcpService(options: McpServiceOptions = {}) {
       const source: McpCredentialSource = !resolved.complete ? 'none' : resolved.owner === caller ? 'own' : 'shared'
       return mapMcpUserServer(server, info, placeholders, source, null)
     }
-    const signedIn = hasMcpOAuthTokens(server.name, store)
+    const signedIn = hasMcpOAuthTokens(server as McpHttpServerEntry, store)
     if (signedIn) return mapMcpUserServer(server, info, placeholders, 'own', { signedIn })
     if (mcpCredentialMode(server) === 'per_user') {
       return mapMcpUserServer(server, { ...info, state: 'needs_sign_in', error: undefined, tools: [] }, placeholders, 'none', { signedIn })
@@ -194,9 +195,10 @@ export function createMcpService(options: McpServiceOptions = {}) {
   }
 
   function signInOptions(session: Pick<SignInSession, 'server' | 'owner' | 'store' | 'redirectUrl'>) {
+    const server = findOAuthServer(session.server)
     return {
-      server: findOAuthServer(session.server),
-      store: createMcpOAuthStore(session.server, session.owner, session.store),
+      server,
+      store: createMcpOAuthStore(server, session.owner, session.store),
       redirectUrl: session.redirectUrl,
     }
   }
@@ -404,8 +406,11 @@ export function createMcpService(options: McpServiceOptions = {}) {
 
     async updateServer(previousName: string, body: McpServerBody): Promise<McpServerView> {
       const { name, oauthClientSecret: _secret, ...input } = body
-      saveMcpServer(name, input, { previousName })
+      const previous = connections().getServers().find(entry => entry.name === previousName)
+      const entry = saveMcpServer(name, input, { previousName })
       renameMcpCredentialsEverywhere(previousName, name)
+      const previousUrl = previous?.kind === 'http' ? previous.url : null
+      if (previousUrl !== null && (entry.kind !== 'http' || entry.url !== previousUrl)) deleteMcpOAuthStateEverywhere(name)
       saveClientSecret(name, body)
       await connections().reload()
       return toView(find(name))

@@ -4,6 +4,7 @@ import { getConfigDir } from './config.js'
 import { decrypt, encrypt, maskApiKey } from './encryption.js'
 import { mcpCredentialMode, mcpServerPlaceholders, mcpServerUsesOAuth } from './mcp-config.js'
 import type { McpServerEntry } from './mcp-config.js'
+import type { McpOAuthState } from '@earendil-works/pi-mcp/oauth'
 
 // Kept apart from secrets.json on purpose: general secrets are injected into every
 // shell environment, MCP credentials must never be.
@@ -143,6 +144,23 @@ export function loadMcpOAuthStateJson(server: string, options: McpCredentialStor
   return decryptOptional(server, 'OAuth state', readFile(options).servers[server]?.oauth)
 }
 
+/**
+ * The stored OAuth state of a server, or undefined when there is none or it was saved
+ * for another URL: the state is keyed by server name, and its tokens must never be
+ * sent to a URL the admin changed the entry to.
+ */
+export function loadMcpOAuthState(server: { name: string; url: string }, options: McpCredentialStoreOptions = {}): McpOAuthState | undefined {
+  const json = loadMcpOAuthStateJson(server.name, options)
+  if (!json) return undefined
+  let state: McpOAuthState
+  try {
+    state = JSON.parse(json) as McpOAuthState
+  } catch (err) {
+    throw new Error(`Stored OAuth state of MCP server "${server.name}" is not valid JSON: ${(err as Error).message}`, { cause: err })
+  }
+  return state.serverUrl === server.url ? state : undefined
+}
+
 /** `null` deletes the OAuth state (sign-out). */
 export function saveMcpOAuthStateJson(server: string, json: string | null, options: McpCredentialStoreOptions = {}): void {
   const content = readFile(options)
@@ -180,6 +198,13 @@ export function renameMcpCredentialsEverywhere(from: string, to: string, globalS
   for (const { store } of ownerStoreList()) renameMcpCredentials(from, to, store)
 }
 
+/** Removes a server's OAuth state from the `global` store and from every user's store. */
+export function deleteMcpOAuthStateEverywhere(server: string, globalStore: McpCredentialStoreOptions = {}): void {
+  for (const store of [globalStore, ...ownerStoreList().map(entry => entry.store)]) {
+    if (loadMcpOAuthStateJson(server, store) !== undefined) saveMcpOAuthStateJson(server, null, store)
+  }
+}
+
 /** Removes a user's whole personal MCP credential file. */
 export function deleteAllMcpCredentials(options: McpCredentialStoreOptions): void {
   fs.rmSync(credentialsPath(options), { force: true })
@@ -194,12 +219,7 @@ export function hasCompleteMcpCredential(server: McpServerEntry, options: McpCre
   }
   if (!mcpServerUsesOAuth(server)) return false
   // The OAuth state is saved when a sign-in starts; only tokens make it a usable credential.
-  const json = loadMcpOAuthStateJson(server.name, options)
-  try {
-    return !!json && !!(JSON.parse(json) as { tokens?: { access_token?: string } }).tokens?.access_token
-  } catch {
-    return false
-  }
+  return !!loadMcpOAuthState(server, options)?.tokens?.access_token
 }
 
 /** How many users have set a complete own credential for the server; never reveals values. */

@@ -436,6 +436,7 @@ export {
   setMcpOwnerStoreLookup,
   setMcpOwnerStoreList,
   deleteMcpCredentialsEverywhere,
+  deleteMcpOAuthStateEverywhere,
   renameMcpCredentialsEverywhere,
   deleteAllMcpCredentials,
   hasCompleteMcpCredential,

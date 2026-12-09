@@ -367,7 +367,7 @@ export class McpConnectionManager {
 
   private createAuthProvider(slot: Slot, serverUrl: string): McpAuthProvider {
     const { server, owner } = slot
-    const store = this.options.oauthStore?.(server, owner) ?? createMcpOAuthStore(server.name, owner, ownerStore(owner))
+    const store = this.options.oauthStore?.(server, owner) ?? createMcpOAuthStore({ name: server.name, url: serverUrl }, owner, ownerStore(owner))
     return createMcpAuthProvider({
       serverUrl,
       store,
