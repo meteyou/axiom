@@ -10,8 +10,8 @@ import type { McpOAuthState } from '@earendil-works/pi-mcp/oauth'
 // shell environment, MCP credentials must never be.
 export const MCP_CREDENTIALS_FILE = 'mcp-credentials.json'
 /** The bootstrap admin has no personal folder; their own credentials sit next to the global ones in a separate file. */
-export const MCP_OWN_CREDENTIALS_FILE = 'mcp-credentials.own.json'
-export const MCP_GLOBAL_CREDENTIAL_OWNER = 'global'
+const MCP_OWN_CREDENTIALS_FILE = 'mcp-credentials.own.json'
+const MCP_GLOBAL_CREDENTIAL_OWNER = 'global'
 export const MCP_SETTINGS_TAB_HINT = 'Settings → MCP'
 
 export interface McpCredentialStoreOptions {

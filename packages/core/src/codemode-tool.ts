@@ -259,7 +259,7 @@ function isNamespaceName(namespace: ToolNamespace, query: string): boolean {
  * `searchTools()`, `describeTool()` and `describeNamespace()` over the script's callable tools.
  * Globals are not recorded as nested calls.
  */
-export function createDiscoveryGlobals(tools: NamespacedAgentTool[]): PiCodemodeTool[] {
+function createDiscoveryGlobals(tools: NamespacedAgentTool[]): PiCodemodeTool[] {
   const ranker = new Bm25Ranker()
   const samples = new Map(tools.map(tool => [tool.name, renderToolSample({
     name: tool.name,
