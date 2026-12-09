@@ -9,7 +9,7 @@ import type {
   OAuthChallenge,
 } from '@earendil-works/pi-mcp/oauth'
 import type { McpHttpServerEntry } from './mcp-config.js'
-import { loadMcpOAuthClientSecret, loadMcpOAuthStateJson, saveMcpOAuthStateJson } from './mcp-credential-store.js'
+import { loadMcpOAuthClientSecret, loadMcpOAuthState, loadMcpOAuthStateJson, saveMcpOAuthStateJson } from './mcp-credential-store.js'
 import type { McpCredentialStoreOptions } from './mcp-credential-store.js'
 
 export const MCP_OAUTH_CLIENT_NAME = 'Axiom'
@@ -29,32 +29,32 @@ function withLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
 }
 
 /** OAuth state of one server for one credential owner, encrypted in the owner's credential store. */
-export function createMcpOAuthStore(server: string, lockKey: string, options: McpCredentialStoreOptions = {}): McpOAuthServerStore {
+export function createMcpOAuthStore(
+  server: { name: string; url: string },
+  lockKey: string,
+  options: McpCredentialStoreOptions = {},
+): McpOAuthServerStore {
+  let unsaved: McpOAuthState | undefined
   return {
     load(): McpOAuthState | undefined {
-      const json = loadMcpOAuthStateJson(server, options)
-      if (!json) return undefined
-      try {
-        return JSON.parse(json) as McpOAuthState
-      } catch {
-        return undefined
-      }
+      return unsaved ?? loadMcpOAuthState(server, options)
     },
     save(state: McpOAuthState): void {
-      saveMcpOAuthStateJson(server, JSON.stringify(state), options)
+      // A test connection against a changed URL must not overwrite the tokens the
+      // saved entry still uses; its state lives only as long as this store.
+      const ownedByOtherUrl = loadMcpOAuthStateJson(server.name, options) !== undefined && !loadMcpOAuthState(server, options)
+      if (ownedByOtherUrl) {
+        unsaved = state
+        return
+      }
+      saveMcpOAuthStateJson(server.name, JSON.stringify(state), options)
     },
-    withRefreshLock: fn => withLock(`${server}\0${lockKey}`, fn),
+    withRefreshLock: fn => withLock(`${server.name}\0${lockKey}`, fn),
   }
 }
 
-export function hasMcpOAuthTokens(server: string, options: McpCredentialStoreOptions = {}): boolean {
-  const json = loadMcpOAuthStateJson(server, options)
-  if (!json) return false
-  try {
-    return !!(JSON.parse(json) as McpOAuthState).tokens?.access_token
-  } catch {
-    return false
-  }
+export function hasMcpOAuthTokens(server: { name: string; url: string }, options: McpCredentialStoreOptions = {}): boolean {
+  return !!loadMcpOAuthState(server, options)?.tokens?.access_token
 }
 
 export function deleteMcpOAuthState(server: string, options: McpCredentialStoreOptions = {}): void {
