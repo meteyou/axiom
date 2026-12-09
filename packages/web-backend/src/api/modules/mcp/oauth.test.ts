@@ -332,6 +332,22 @@ describe('MCP OAuth sign-in for the instance', () => {
     await waitForState('remote', 'needs_sign_in')
   })
 
+  it('never sends stored tokens to a changed URL and drops them when the URL is saved', async () => {
+    await addServer()
+    await signInViaCallback()
+    await waitForState('remote', 'connected')
+    const movedUrl = `${fake.base}/mcp?moved=1`
+
+    const tested = await call('POST', '/servers/test', { name: 'remote', url: movedUrl, previousName: 'remote', credentials: {} })
+    expect(tested.body).toMatchObject({ ok: false, error: 'needs sign-in' })
+    expect((await call('GET', '/servers')).body.servers.find(s => s.name === 'remote')).toMatchObject({ state: 'connected', oauth: { signedIn: true } })
+
+    const updated = await call('PUT', '/servers/remote', { name: 'remote', url: movedUrl })
+    expect(updated.body.server.oauth.signedIn).toBe(false)
+    expect(JSON.parse(fs.readFileSync(credentialsFile(), 'utf-8')).servers.remote).toBeUndefined()
+    await waitForState('remote', 'needs_sign_in')
+  })
+
   it('uses a pre-registered client instead of dynamic registration', async () => {
     const entry = await addServer({ oauth: { clientId: 'pre-1', clientSecret: 'client-secret-1', scope: 'read write' } })
     expect(entry.oauth).toEqual({ signedIn: false, clientId: 'pre-1', scope: 'read write', hasClientSecret: true })
