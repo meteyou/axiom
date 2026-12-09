@@ -45,7 +45,7 @@ Click **Add server**, choose the **Transport** and fill in:
 Write `${NAME}` for every secret instead of the value itself; only then is it stored encrypted and kept out of the configuration file.
 
 ::: warning Shared credentials
-Users with shell access may be able to read a shared credential. Choose a personal mode for sensitive services. A stdio server runs as the Axiom service user — add only servers you trust. See [Security](../concepts/mcp#security).
+Users with shell access may be able to read the credentials of stdio servers, shared and personal ones. For sensitive services use an HTTP server in a personal mode. A stdio server runs as the Axiom service user — add only servers you trust. See [Security](../concepts/mcp#security).
 :::
 
 **Test connection** connects once with the values in the form, without saving. It reports the number of tools or the error, with the server's error output (stderr) for stdio servers.
