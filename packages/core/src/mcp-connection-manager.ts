@@ -12,9 +12,9 @@ import { createMcpOAuthStore, MCP_OAUTH_CLIENT_NAME, mcpOAuthSettings } from './
 import { getWorkspaceDir } from './workspace.js'
 
 export const MCP_GLOBAL_OWNER = 'global'
-export const MCP_DEFAULT_CONNECT_TIMEOUT_MS = 30_000
-export const MCP_DEFAULT_REQUEST_TIMEOUT_MS = 60_000
-export const MCP_DEFAULT_IDLE_TIMEOUT_MS = 10 * 60_000
+const MCP_DEFAULT_CONNECT_TIMEOUT_MS = 30_000
+const MCP_DEFAULT_REQUEST_TIMEOUT_MS = 60_000
+const MCP_DEFAULT_IDLE_TIMEOUT_MS = 10 * 60_000
 const STDERR_TAIL_CHARS = 4000
 const DEFAULT_CONNECT_RETRY_DELAYS_MS = [1000, 3000]
 const TRANSIENT_HTTP_STATUSES = new Set([408, 425, 429, 500, 502, 503, 504])
@@ -138,6 +138,8 @@ export class McpConnectionManager {
   }
 
   /** Enabled servers whose credential for the caller (`global` or a user id) is complete. */
+  // Called through getMcpConnectionManager(); Fallow does not resolve the call site.
+  // fallow-ignore-next-line unused-class-member
   getUsableServers(owner: McpCredentialOwner = MCP_GLOBAL_OWNER): McpServerEntry[] {
     return this.getEnabledServers().filter(server => this.resolveCredential(server, owner).complete)
   }
@@ -295,6 +297,8 @@ export class McpConnectionManager {
    * Admin view of a `per_user` server, which has no `global` connection: connected with
    * its tool list when any user's connection is open, otherwise disconnected.
    */
+  // Called through getMcpConnectionManager(); Fallow does not resolve the call site.
+  // fallow-ignore-next-line unused-class-member
   getPerUserConnectionInfo(serverName: string): McpConnectionInfo {
     const connected = [...this.slots.values()].find(slot => slot.server.name === serverName && slot.state === 'connected' && slot.connection)
     return {
@@ -307,11 +311,15 @@ export class McpConnectionManager {
   }
 
   /** The last `WWW-Authenticate` challenge of an OAuth server, for a sign-in to use. */
+  // Called through getMcpConnectionManager(); Fallow does not resolve the call site.
+  // fallow-ignore-next-line unused-class-member
   getSignInChallenge(serverName: string, owner: McpCredentialOwner = MCP_GLOBAL_OWNER): OAuthChallenge | undefined {
     return this.slots.get(slotKey(serverName, owner))?.challenge
   }
 
   /** Close one connection, for example after a sign-in or sign-out; `global` connections reconnect in the background. */
+  // Called through getMcpConnectionManager(); Fallow does not resolve the call site.
+  // fallow-ignore-next-line unused-class-member
   async reconnect(serverName: string, owner: McpCredentialOwner = MCP_GLOBAL_OWNER): Promise<void> {
     const key = slotKey(serverName, owner)
     const slot = this.slots.get(key)

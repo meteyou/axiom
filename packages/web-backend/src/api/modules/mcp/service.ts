@@ -42,12 +42,12 @@ export interface McpServiceOptions {
   connections?: McpConnectionManager
 }
 
-export const MCP_OAUTH_CALLBACK_PATH = '/api/mcp/oauth/callback'
+const MCP_OAUTH_CALLBACK_PATH = '/api/mcp/oauth/callback'
 const SIGN_IN_TTL_MS = 15 * 60_000
 
-export type McpImportStatus = 'create' | 'replace' | 'exists' | 'invalid'
+type McpImportStatus = 'create' | 'replace' | 'exists' | 'invalid'
 
-export interface McpImportResult {
+interface McpImportResult {
   name: string
   kind: 'stdio' | 'http' | null
   /** In a dry run `create`/`replace` mean "would be"; otherwise the entry was written. */
@@ -89,26 +89,26 @@ interface SignInSession {
   createdAt: number
 }
 
-export type McpSignInStartResult =
+type McpSignInStartResult =
   | { status: 'completed'; server: McpServerView }
   | { status: 'pending'; loginId: string; authUrl: string; usesCallback: boolean }
 
-export type McpSignInStatus =
+type McpSignInStatus =
   | { status: 'pending' }
   | { status: 'error'; error: string }
   | { status: 'completed'; server: McpServerView }
 
-export type McpUserSignInStartResult =
+type McpUserSignInStartResult =
   | { status: 'completed'; server: McpUserServerView }
   | { status: 'pending'; loginId: string; authUrl: string; usesCallback: boolean }
 
-export type McpUserSignInStatus =
+type McpUserSignInStatus =
   | { status: 'pending' }
   | { status: 'error'; error: string }
   | { status: 'completed'; server: McpUserServerView }
 
 /** Axiom's own callback route when the browser reaches it over HTTPS or on localhost, otherwise null. */
-export function mcpOAuthCallbackUrl(origin: string | null): string | null {
+function mcpOAuthCallbackUrl(origin: string | null): string | null {
   if (!origin) return null
   let url: URL
   try {
