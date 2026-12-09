@@ -130,6 +130,15 @@ describe('behavior matrix: per_user_or_shared', () => {
     saveMcpOAuthStateJson('h', '{"serverUrl":"https://example.com/mcp","tokens":{"access_token":"x"}}', { dir: userDirs['2']! })
     expect(resolve(entry, '2').owner).toBe('2')
   })
+
+  it('per_user: an OAuth server is complete only with the user\'s tokens', () => {
+    const entry: McpServerEntry = { name: 'p', kind: 'http', url: 'https://example.com/mcp', headers: {}, enabled: true, credentialMode: 'per_user' }
+    expect(resolve(entry, '2')).toMatchObject({ owner: '2', complete: false })
+    saveMcpOAuthStateJson('p', '{"serverUrl":"https://example.com/mcp","codeVerifier":"pending"}', { dir: userDirs['2']! })
+    expect(resolve(entry, '2').complete).toBe(false)
+    saveMcpOAuthStateJson('p', '{"serverUrl":"https://example.com/mcp","tokens":{"access_token":"x"}}', { dir: userDirs['2']! })
+    expect(resolve(entry, '2')).toMatchObject({ owner: '2', complete: true })
+  })
 })
 
 describe('own-or-shared connections', () => {

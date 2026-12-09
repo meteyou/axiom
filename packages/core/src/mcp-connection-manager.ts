@@ -475,6 +475,9 @@ function ownerStore(owner: McpCredentialOwner) {
 
 function needsCredentialText(server: McpServerEntry, missing: string[]): string {
   const detail = missing.length > 0 ? ` (no value for ${missing.map(name => '${' + name + '}').join(', ')})` : ''
+  if (mcpCredentialMode(server) === 'per_user' && missing.length === 0 && mcpServerUsesOAuth(server)) {
+    return `needs your own sign-in; sign in under ${MCP_SETTINGS_TAB_HINT}`
+  }
   if (mcpCredentialMode(server) === 'per_user') {
     return `needs your own credential${detail}; set it under ${MCP_SETTINGS_TAB_HINT}`
   }
