@@ -389,8 +389,12 @@ describe('MCP routes', () => {
       await call('PUT', '/servers/personal', { name: 'personal', command: 'fake', env: { TOKEN: '${TOKEN}' }, credentialMode: 'shared' })
       const shared = await call('GET', '/me/servers', undefined, userToken)
       expect(shared.body.servers!.find(s => s.name === 'personal')).toMatchObject({ credentialSource: 'shared' })
-      expect(fs.readFileSync(path.join(tempDataDir, 'users', 'user', 'mcp-credentials.json'), 'utf-8')).toContain('personal')
+      expect(fs.readFileSync(path.join(tempDataDir, 'users', 'user', 'mcp-credentials.json'), 'utf-8')).not.toContain('personal')
 
+      await call('PUT', '/servers/personal', { name: 'personal', command: 'fake', env: { TOKEN: '${TOKEN}' }, credentialMode: 'per_user_or_shared' })
+      const back = await call('GET', '/me/servers', undefined, userToken)
+      expect(back.body.servers!.find(s => s.name === 'personal')).toMatchObject({ credentialSource: 'shared' })
+      await call('PUT', '/me/servers/personal/credentials', { values: { TOKEN: 'own-2' } }, userToken)
       expect((await call('DELETE', '/servers/personal')).status).toBeLessThan(300)
       expect(fs.readFileSync(path.join(tempDataDir, 'users', 'user', 'mcp-credentials.json'), 'utf-8')).not.toContain('personal')
     })
