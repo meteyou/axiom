@@ -142,8 +142,12 @@ export function createMcpService(options: McpServiceOptions = {}) {
           hasClientSecret: !!loadMcpOAuthClientSecret(server.name),
         }
       : null
-    const ownCredentialCount = mcpCredentialMode(server) === 'shared' ? null : countMcpOwnCredentials(server)
-    return mapMcpServer(server, connections().getConnectionInfo(server.name, MCP_GLOBAL_OWNER), getMcpPlaceholderStatus(server), oauth, ownCredentialCount)
+    const mode = mcpCredentialMode(server)
+    const ownCredentialCount = mode === 'shared' ? null : countMcpOwnCredentials(server)
+    const info = mode === 'per_user'
+      ? connections().getPerUserConnectionInfo(server.name)
+      : connections().getConnectionInfo(server.name, MCP_GLOBAL_OWNER)
+    return mapMcpServer(server, info, getMcpPlaceholderStatus(server), oauth, ownCredentialCount)
   }
 
   function acceptsOwnCredential(server: McpServerEntry): boolean {
@@ -318,16 +322,22 @@ export function createMcpService(options: McpServiceOptions = {}) {
       return toView(find(name))
     },
 
-    /** Connects the form's values once on a temporary connection; nothing is saved. */
-    async testServer({ server: body, previousName, credentials }: McpTestBody) {
+    /**
+     * Connects the form's values once on a temporary connection; nothing is saved.
+     * A `per_user` server has no shared credential, so it is tested with the admin's own.
+     */
+    async testServer({ server: body, previousName, credentials }: McpTestBody, admin: UserScope | null) {
       const { name, oauthClientSecret: _secret, ...input } = body
       const entry = saveMcpServer(name, input, { previousName, dryRun: true })
-      const values: Record<string, string> = previousName ? { ...loadMcpPlaceholderValues(previousName) } : {}
+      const ownCredential = mcpCredentialMode(entry) === 'per_user' && admin !== null
+      const store = ownCredential ? mcpUserCredentialStoreOptions(admin.paths) : {}
+      const owner = ownCredential ? mcpCallerFor(admin) : MCP_GLOBAL_OWNER
+      const values: Record<string, string> = previousName ? { ...loadMcpPlaceholderValues(previousName, store) } : {}
       for (const [key, value] of Object.entries(credentials)) {
         if (value === null) delete values[key]
         else values[key] = value
       }
-      const result = await connections().test(entry, values)
+      const result = await connections().test(entry, values, owner)
       if (!result.ok) return { ok: false as const, error: result.error, stderrTail: result.stderrTail ?? null }
       return {
         ok: true as const,
