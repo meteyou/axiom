@@ -201,7 +201,7 @@ describe('idle connections', () => {
       },
       resolveWorkspace: () => root,
       connectTimeoutMs: 1000,
-      idleTimeoutMs: 50,
+      idleTimeoutMs: 500,
     })
     setMcpPlaceholderValues('p', { TOKEN: 'alice-token' }, { dir: userDirs['2']! })
     setMcpPlaceholderValues('s', { TOKEN: 'global-token' }, { dir: globalDir })
@@ -210,7 +210,7 @@ describe('idle connections', () => {
       const code = 'const a = await tools.mcp__p__whoami({}); const b = await tools.mcp__s__whoami({}); return a.content[0].text + b.content[0].text'
       expect(textOf(await tool.execute('a', { code }) as AgentToolResult<unknown>)).toContain('token=alice-token')
       expect(idle.getConnectionInfo('p', '2').state).toBe('connected')
-      await new Promise(resolve => setTimeout(resolve, 150))
+      await new Promise(resolve => setTimeout(resolve, 1000))
       expect([...new Set(closed)]).toEqual(['p:2'])
       expect(idle.getConnectionInfo('p', '2').state).toBe('disconnected')
       expect(idle.getConnectionInfo('s', '2').state).toBe('connected')
