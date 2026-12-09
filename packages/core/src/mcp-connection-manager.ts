@@ -142,12 +142,22 @@ export class McpConnectionManager {
     return this.getEnabledServers().filter(server => this.resolveCredential(server, owner).complete)
   }
 
-  /** Connect the `global` connections of enabled servers in the background. Never throws or blocks. */
+  /**
+   * Connect the `global` connections of enabled servers in the background.
+   * Never throws or blocks: one broken server must not stop the others.
+   */
   warmUp(): void {
     for (const server of this.getEnabledServers()) {
-      this.connect(server.name, MCP_GLOBAL_OWNER).catch(err => {
-        this.options.logger?.warn?.(`[mcp] ${errorText(err)}`)
-      })
+      this.connectInBackground(server.name)
+    }
+  }
+
+  private connectInBackground(serverName: string): void {
+    const warn = (err: unknown) => this.options.logger?.warn?.(`[mcp] ${errorText(err)}`)
+    try {
+      this.connect(serverName, MCP_GLOBAL_OWNER).catch(warn)
+    } catch (err) {
+      warn(err)
     }
   }
 
@@ -158,7 +168,12 @@ export class McpConnectionManager {
     if (!server) return Promise.reject(new McpServerUnavailableError(serverName, 'not configured'))
     if (!server.enabled) return Promise.reject(new McpServerUnavailableError(serverName, 'disabled'))
 
-    const credential = this.resolveCredential(server, owner)
+    let credential: McpCredentialResolution
+    try {
+      credential = this.resolveCredential(server, owner)
+    } catch (err) {
+      return Promise.reject(err)
+    }
     const effectiveOwner = credential.owner ?? owner
     const key = slotKey(serverName, effectiveOwner)
     let slot = this.slots.get(key)
@@ -289,7 +304,7 @@ export class McpConnectionManager {
       await this.closeSlot(slot)
     }
     if (owner === MCP_GLOBAL_OWNER && !this.closed && this.getEnabledServers().some(server => server.name === serverName)) {
-      this.connect(serverName, owner).catch(err => this.options.logger?.warn?.(`[mcp] ${errorText(err)}`))
+      this.connectInBackground(serverName)
     }
   }
 
@@ -307,7 +322,12 @@ export class McpConnectionManager {
     const stale: Slot[] = []
     for (const [key, slot] of this.slots) {
       const current = byName.get(slot.server.name)
-      const credential = current?.enabled ? this.resolveCredential(current, slot.owner) : undefined
+      let credential: McpCredentialResolution | undefined
+      try {
+        credential = current?.enabled ? this.resolveCredential(current, slot.owner) : undefined
+      } catch (err) {
+        this.options.logger?.warn?.(`[mcp] Credential of "${slot.server.name}" unreadable, closing its connection: ${errorText(err)}`)
+      }
       if (
         current
         && credential

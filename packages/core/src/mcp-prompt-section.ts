@@ -48,14 +48,10 @@ export function buildMcpServersSection(servers: readonly McpServerPromptEntry[])
   return `${HEADER}${kept.join('\n')}\n${FOOTER}`
 }
 
-/** Servers usable by `owner`; a broken config file yields an empty list rather than a failed prompt build. */
+/** Servers usable by `owner`. Invalid config entries are already skipped by the config loader. */
 export function listMcpServersForPrompt(owner?: McpCredentialOwner): McpServerPromptEntry[] {
-  try {
-    return getMcpConnectionManager().getUsableServers(owner).map(server => ({
-      name: server.name,
-      ...(server.description ? { description: server.description } : {}),
-    }))
-  } catch {
-    return []
-  }
+  return getMcpConnectionManager().getUsableServers(owner).map(server => ({
+    name: server.name,
+    ...(server.description ? { description: server.description } : {}),
+  }))
 }

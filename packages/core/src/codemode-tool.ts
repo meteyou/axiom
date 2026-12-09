@@ -217,14 +217,14 @@ export function createCodemodeTool(options: CodemodeToolOptions): AgentTool {
       }
 
       const declared = options.owner.getTools().filter(tool => tool.name !== CODEMODE_TOOL_NAME)
-      let scriptOnly: NamespacedAgentTool[] = []
+      const declaredNames = new Set(declared.map(tool => tool.name))
+      let resolved: NamespacedAgentTool[]
       try {
-        const declaredNames = new Set(declared.map(tool => tool.name))
-        scriptOnly = (await options.scriptTools?.resolve(parsed.code, signal) ?? [])
-          .filter(tool => !declaredNames.has(tool.name))
+        resolved = await options.scriptTools?.resolve(parsed.code, signal) ?? []
       } catch (err) {
-        console.warn('[codemode] script-only tools unavailable:', err)
+        throw new Error(`Script-only tools (MCP) could not be loaded: ${errorMessage(err)}`, { cause: err })
       }
+      const scriptOnly = resolved.filter(tool => !declaredNames.has(tool.name))
       const callable = [...declared, ...scriptOnly]
       const sandbox = new CodemodeSandbox({
         tools: callable.map(tool => buildSandboxTool(tool, toolCallId, calls, options, observer, collectUploads, scriptOnly)),
