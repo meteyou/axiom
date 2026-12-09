@@ -167,8 +167,10 @@ export function createMcpController(service: McpService) {
         res.status(400).json({ error: parsed.error })
         return
       }
+      const admin = currentUser(req, res)
+      if (!admin) return
       try {
-        res.json(await service.testServer(parsed.value))
+        res.json(await service.testServer(parsed.value, admin))
       } catch (err) {
         handleError(res, err, 'Failed to test MCP server')
       }

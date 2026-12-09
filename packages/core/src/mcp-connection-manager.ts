@@ -143,11 +143,12 @@ export class McpConnectionManager {
   }
 
   /**
-   * Connect the `global` connections of enabled servers in the background.
-   * Never throws or blocks: one broken server must not stop the others.
+   * Connect the `global` connections of enabled servers in the background; `per_user`
+   * servers have none. Never throws or blocks: one broken server must not stop the others.
    */
   warmUp(): void {
     for (const server of this.getEnabledServers()) {
+      if (mcpCredentialMode(server) === 'per_user') continue
       this.connectInBackground(server.name)
     }
   }
@@ -290,6 +291,21 @@ export class McpConnectionManager {
     }
   }
 
+  /**
+   * Admin view of a `per_user` server, which has no `global` connection: connected with
+   * its tool list when any user's connection is open, otherwise disconnected.
+   */
+  getPerUserConnectionInfo(serverName: string): McpConnectionInfo {
+    const connected = [...this.slots.values()].find(slot => slot.server.name === serverName && slot.state === 'connected' && slot.connection)
+    return {
+      server: serverName,
+      owner: MCP_GLOBAL_OWNER,
+      state: connected ? 'connected' : 'disconnected',
+      ...(connected?.connection?.instructions ? { instructions: connected.connection.instructions } : {}),
+      tools: connected?.connection?.tools ?? [],
+    }
+  }
+
   /** The last `WWW-Authenticate` challenge of an OAuth server, for a sign-in to use. */
   getSignInChallenge(serverName: string, owner: McpCredentialOwner = MCP_GLOBAL_OWNER): OAuthChallenge | undefined {
     return this.slots.get(slotKey(serverName, owner))?.challenge
@@ -303,7 +319,7 @@ export class McpConnectionManager {
       this.slots.delete(key)
       await this.closeSlot(slot)
     }
-    if (owner === MCP_GLOBAL_OWNER && !this.closed && this.getEnabledServers().some(server => server.name === serverName)) {
+    if (owner === MCP_GLOBAL_OWNER && !this.closed && this.getEnabledServers().some(server => server.name === serverName && mcpCredentialMode(server) !== 'per_user')) {
       this.connectInBackground(serverName)
     }
   }
