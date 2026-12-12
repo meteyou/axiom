@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type { AgentTool } from '@earendil-works/pi-agent-core'
 import type { EmailAccount } from './email-account-store.js'
 import type { EmailClient, EmailMessage, EmailMessageSummary } from './email-client.js'
@@ -726,7 +726,7 @@ describe('createEmailSendTool', () => {
 
     expect(details(result).error).toBeUndefined()
     expect(details(result).status).toBe('sent')
-    const sent = (client.sendMessage as ReturnType<typeof vi.fn>).mock.calls[0][1]
+    const sent = (client.sendMessage as Mock).mock.calls[0][1]
     expect(sent.text).toBe('All good.\n\n-- \nSent by an AI agent')
     expect(sent.html).toBeUndefined()
     expect(log.entries[0]).toMatchObject({ status: 'sent', to: ['boss@example.com'], subject: 'Status' })
@@ -752,7 +752,7 @@ describe('createEmailSendTool', () => {
       body: 'Hello',
     })
 
-    const sent = (client.sendMessage as ReturnType<typeof vi.fn>).mock.calls[0][1]
+    const sent = (client.sendMessage as Mock).mock.calls[0][1]
     expect(sent.to).toEqual(['boss@example.com', 'someone@partner.org'])
     expect(log.entries[1]).toMatchObject({ status: 'sent', to: ['boss@example.com', 'someone@partner.org'] })
   })
@@ -831,7 +831,7 @@ describe('createEmailSendTool', () => {
       body: 'Hello',
       html_body: '<p>Hello</p>',
     })
-    expect((plainClient.sendMessage as ReturnType<typeof vi.fn>).mock.calls[0][1].html).toBeUndefined()
+    expect((plainClient.sendMessage as Mock).mock.calls[0][1].html).toBeUndefined()
     expect(plain.log.entries[0].bodyHtml).toBeNull()
 
     const htmlClient = mockClient({ sendMessage: vi.fn().mockResolvedValue(sendResult()) })
@@ -842,7 +842,7 @@ describe('createEmailSendTool', () => {
       body: 'Hello',
       html_body: '<p>Hello</p>',
     })
-    const htmlSent = (htmlClient.sendMessage as ReturnType<typeof vi.fn>).mock.calls[0][1]
+    const htmlSent = (htmlClient.sendMessage as Mock).mock.calls[0][1]
     expect(htmlSent.html).toContain('<p>Hello</p>')
     expect(htmlSent.html).toContain('Agent')
   })
@@ -863,7 +863,7 @@ describe('createEmailSendTool', () => {
     await createEmailSendTool(deps).execute('c1', { reply_to_uid: 42, body: 'Thanks!' })
 
     expect(client.readMessage).toHaveBeenCalledWith(expect.anything(), 'INBOX', 42, { markSeen: false })
-    const sent = (client.sendMessage as ReturnType<typeof vi.fn>).mock.calls[0][1]
+    const sent = (client.sendMessage as Mock).mock.calls[0][1]
     expect(sent.to).toEqual(['boss@example.com'])
     expect(sent.subject).toBe('Re: Invoice March')
     expect(sent.inReplyTo).toBe('<orig@example.com>')
@@ -900,7 +900,7 @@ describe('createEmailSendTool', () => {
         attachments: ['report.pdf'],
       })
 
-      const sent = (client.sendMessage as ReturnType<typeof vi.fn>).mock.calls[0][1]
+      const sent = (client.sendMessage as Mock).mock.calls[0][1]
       expect(sent.attachments).toEqual([{ filename: 'report.pdf', path: path.join(workspace, 'report.pdf') }])
       expect(log.entries[0].attachments).toEqual([
         { filename: 'report.pdf', path: path.join(workspace, 'report.pdf'), size: 9 },

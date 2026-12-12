@@ -1,5 +1,5 @@
 import fs from 'node:fs'
-import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, afterEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { AgentHeartbeatService, DEFAULT_AGENT_HEARTBEAT_SETTINGS, isHeartbeatContentEffectivelyEmpty } from './agent-heartbeat.js'
 import type { AgentHeartbeatSettings, AgentHeartbeatServiceOptions } from './agent-heartbeat.js'
 import type { ProviderConfig } from './provider-config.js'
@@ -253,7 +253,7 @@ describe('AgentHeartbeatService', () => {
 
       await service.executeHeartbeat()
 
-      const createCall = (mocks.mockTaskRuntime.create as ReturnType<typeof vi.fn>).mock.calls[0][0]
+      const createCall = (mocks.mockTaskRuntime.create as Mock).mock.calls[0][0]
       expect(createCall.prompt).toContain('HEARTBEAT.md')
       expect(createCall.prompt).toContain('task injection')
       // Should NOT contain old memory-maintenance instructions

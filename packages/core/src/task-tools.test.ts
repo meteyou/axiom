@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi, type Mock } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
@@ -259,7 +259,7 @@ describe('task_write create', () => {
       params: Record<string, unknown>,
     ): Promise<{ systemPrompt: string; details: Record<string, unknown> }> {
       const { Agent } = await import('@earendil-works/pi-agent-core')
-      const MockAgent = Agent as unknown as ReturnType<typeof vi.fn>
+      const MockAgent = Agent as unknown as Mock
 
       type Captured = { initialState: { systemPrompt: string } }
       const captured: { value: Captured | null } = { value: null }
