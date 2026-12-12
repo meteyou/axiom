@@ -12,5 +12,8 @@
   },
   "rules": {
     "unused-dependencies": "warn"
-  }
+  },
+  "ignoreDependencies": [
+    "vue-tsc"
+  ]
 }
