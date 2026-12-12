@@ -11,6 +11,6 @@
   },
   "dependencies": {
     "@axiom/core": "*",
-    "grammy": "^1.41.1"
+    "grammy": "^1.48.0"
   }
 }
