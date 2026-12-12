@@ -1,4 +1,5 @@
 import js from '@eslint/js'
+import { defineConfig } from 'eslint/config'
 import tseslint from 'typescript-eslint'
 
 const ignorePatterns = [
@@ -22,9 +23,9 @@ function restrictedImportBoundaries(files, patterns) {
   }
 }
 
-export default tseslint.config(
+export default defineConfig(
   js.configs.recommended,
-  ...tseslint.configs.recommended,
+  tseslint.configs.recommended,
   {
     ignores: ignorePatterns,
   },
