@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest'
 
 import {
   transcribeDeepgram,
@@ -22,7 +22,7 @@ describe('transcribeDeepgram', () => {
     globalThis.fetch = originalFetch
   })
 
-  function mockOk(transcript: string): ReturnType<typeof vi.fn> {
+  function mockOk(transcript: string): Mock {
     return vi.fn().mockResolvedValue({
       ok: true,
       status: 200,
@@ -177,7 +177,7 @@ describe('synthesizeDeepgram', () => {
     globalThis.fetch = originalFetch
   })
 
-  function mockAudio(bytes: Uint8Array): ReturnType<typeof vi.fn> {
+  function mockAudio(bytes: Uint8Array): Mock {
     return vi.fn().mockResolvedValue({
       ok: true,
       status: 200,

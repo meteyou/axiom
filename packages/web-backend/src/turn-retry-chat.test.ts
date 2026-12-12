@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type { Database, TurnErrorInfo, TurnInfo } from '@axiom/core'
 import {
   TURN_RETRY_ACTION_KIND,
@@ -30,7 +30,7 @@ let previousDataDir: string | undefined
 
 let chatActions: ChatActionRegistry
 let published: { type: string; message: ChatActionMessage }[]
-let retryTurn: ReturnType<typeof vi.fn>
+let retryTurn: Mock
 let activeTurn: boolean
 let unregisterChannel: (() => void) | null = null
 let attachRetryAction: (failure: { turn: TurnInfo; error: TurnErrorInfo }) => void

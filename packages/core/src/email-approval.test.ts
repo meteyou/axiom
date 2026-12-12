@@ -1,5 +1,5 @@
 import BetterSqlite3 from 'better-sqlite3'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type { Database } from './database.js'
 import type { EmailAccount } from './email-account-store.js'
 import type { EmailClient, EmailSendInput } from './email-client.js'
@@ -61,7 +61,7 @@ function makeInput(overrides: Partial<CreateEmailSendLogInput> = {}): CreateEmai
 describe('email approval', () => {
   let db: Database
   let sent: EmailSendInput[]
-  let sendMessage: ReturnType<typeof vi.fn>
+  let sendMessage: Mock
 
   function service(overrides: { client?: Partial<EmailClient>; account?: EmailAccount | null } = {}) {
     return createEmailApprovalService({

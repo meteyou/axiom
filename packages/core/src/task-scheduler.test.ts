@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi, type Mock } from 'vitest'
 import { initDatabase } from './database.js'
 import { TaskStore } from './task-store.js'
 import { ScheduledTaskStore } from './scheduled-task-store.js'
@@ -218,7 +218,7 @@ describe('TaskScheduler', () => {
   })
 
   describe('injection mode', () => {
-    let injectionCallback: ReturnType<typeof vi.fn>
+    let injectionCallback: Mock
     let injectionScheduler: TaskScheduler
 
     beforeEach(() => {

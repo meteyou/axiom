@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi, type Mock } from 'vitest'
 import type { Api, Model } from '@earendil-works/pi-ai'
 import { registerSessionResourceCleanup } from '@earendil-works/pi-ai'
 import type { BuiltinProvider } from '@earendil-works/pi-ai/providers/all'
@@ -33,7 +33,7 @@ describe('pi-models api coverage', () => {
 })
 
 describe('releaseProviderSession', () => {
-  function withCleanupSpy(run: (cleanup: ReturnType<typeof vi.fn>) => void): void {
+  function withCleanupSpy(run: (cleanup: Mock) => void): void {
     const cleanup = vi.fn()
     const unregister = registerSessionResourceCleanup(cleanup)
     try {

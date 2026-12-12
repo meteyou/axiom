@@ -1,8 +1,8 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { audioFormatFromFilename, clearVoiceModelListCache, getVoiceBackend, voiceApiRoot } from './voice-backends.js'
 import type { VoiceRequestContext } from './voice-backends.js'
 
-function ctx(baseUrl: string, body: unknown): { context: VoiceRequestContext; fetchImpl: ReturnType<typeof vi.fn> } {
+function ctx(baseUrl: string, body: unknown): { context: VoiceRequestContext; fetchImpl: Mock } {
   const fetchImpl = vi.fn().mockImplementation(async () => new Response(JSON.stringify(body), {
     headers: { 'content-type': 'application/json' },
   }))
