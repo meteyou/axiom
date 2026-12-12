@@ -26,7 +26,7 @@ vi.mock('./provider-config.js', async (importOriginal) => {
 
 vi.mock('@earendil-works/pi-agent-core', () => {
   return {
-    Agent: vi.fn().mockImplementation((options: { initialState?: { thinkingLevel?: string } }) => {
+    Agent: vi.fn().mockImplementation(function (options: { initialState?: { thinkingLevel?: string } }) {
       agentInitialStates.push({ ...options.initialState })
       const messages: unknown[] = []
       return {

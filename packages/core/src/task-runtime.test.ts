@@ -15,7 +15,7 @@ vi.mock('./provider-config.js', async (importOriginal) => {
 
 vi.mock('@earendil-works/pi-agent-core', () => {
   return {
-    Agent: vi.fn().mockImplementation(() => {
+    Agent: vi.fn().mockImplementation(function () {
       let listener: ((event: unknown) => void) | null = null
       const messages: unknown[] = []
 

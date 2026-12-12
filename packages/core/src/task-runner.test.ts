@@ -61,7 +61,7 @@ vi.mock('@earendil-works/pi-agent-core', async (importOriginal) => {
   const original = await importOriginal() as Record<string, unknown>
   return {
     ...original,
-    Agent: vi.fn().mockImplementation((options: CapturedAgentOptions) => {
+    Agent: vi.fn().mockImplementation(function (options: CapturedAgentOptions) {
       recordAgentOptions(options)
       let subscribeFn: ((event: unknown) => void) | null = null
       const messages: unknown[] = []
@@ -271,7 +271,7 @@ describe('TaskRunner', () => {
       // Override mock to throw
       const { Agent } = await import('@earendil-works/pi-agent-core')
       const MockAgent = Agent as unknown as ReturnType<typeof vi.fn>
-      MockAgent.mockImplementationOnce(() => {
+      MockAgent.mockImplementationOnce(function () {
         return {
           subscribe: vi.fn(() => () => {}),
           prompt: vi.fn(async () => {
@@ -307,15 +307,17 @@ describe('TaskRunner', () => {
     async function nextAgentFinalMessage(finalMessage: Record<string, unknown>): Promise<void> {
       const { Agent } = await import('@earendil-works/pi-agent-core')
       const messages: unknown[] = []
-      vi.mocked(Agent as unknown as ReturnType<typeof vi.fn>).mockImplementationOnce(() => ({
-        subscribe: vi.fn(() => () => {}),
-        prompt: vi.fn(async () => { messages.push(finalMessage) }),
-        abort: vi.fn(),
-        state: {
-          messages,
-          model: { id: 'Qwen3.8-27B-FP8', contextWindow: 128000, maxTokens: 16384 },
-        },
-      }))
+      vi.mocked(Agent as unknown as ReturnType<typeof vi.fn>).mockImplementationOnce(function () {
+        return {
+          subscribe: vi.fn(() => () => {}),
+          prompt: vi.fn(async () => { messages.push(finalMessage) }),
+          abort: vi.fn(),
+          state: {
+            messages,
+            model: { id: 'Qwen3.8-27B-FP8', contextWindow: 128000, maxTokens: 16384 },
+          },
+        }
+      })
     }
 
     async function runTaskToEnd(name: string) {
@@ -416,12 +418,14 @@ describe('TaskRunner', () => {
 
     it('fails the task when the run produced no assistant message', async () => {
       const { Agent } = await import('@earendil-works/pi-agent-core')
-      vi.mocked(Agent as unknown as ReturnType<typeof vi.fn>).mockImplementationOnce(() => ({
-        subscribe: vi.fn(() => () => {}),
-        prompt: vi.fn(async () => {}),
-        abort: vi.fn(),
-        state: { messages: [] },
-      }))
+      vi.mocked(Agent as unknown as ReturnType<typeof vi.fn>).mockImplementationOnce(function () {
+        return {
+          subscribe: vi.fn(() => () => {}),
+          prompt: vi.fn(async () => {}),
+          abort: vi.fn(),
+          state: { messages: [] },
+        }
+      })
 
       const updated = await runTaskToEnd('Silent Run Task')
 
@@ -432,19 +436,21 @@ describe('TaskRunner', () => {
     it('fails a resumed task whose final turn stopped with only thinking', async () => {
       const { Agent } = await import('@earendil-works/pi-agent-core')
       const messages: unknown[] = []
-      vi.mocked(Agent as unknown as ReturnType<typeof vi.fn>).mockImplementationOnce(() => ({
-        subscribe: vi.fn(() => () => {}),
-        prompt: vi.fn(async () => {
-          messages.push(messages.length === 0
-            ? { role: 'assistant', content: [{ type: 'text', text: 'STATUS: question\nSUMMARY: Which branch?' }], stopReason: 'stop' }
-            : stoppedAfterThinkingOnly)
-        }),
-        abort: vi.fn(),
-        state: {
-          messages,
-          model: { id: 'Qwen3.8-27B-FP8', contextWindow: 128000, maxTokens: 16384 },
-        },
-      }))
+      vi.mocked(Agent as unknown as ReturnType<typeof vi.fn>).mockImplementationOnce(function () {
+        return {
+          subscribe: vi.fn(() => () => {}),
+          prompt: vi.fn(async () => {
+            messages.push(messages.length === 0
+              ? { role: 'assistant', content: [{ type: 'text', text: 'STATUS: question\nSUMMARY: Which branch?' }], stopReason: 'stop' }
+              : stoppedAfterThinkingOnly)
+          }),
+          abort: vi.fn(),
+          state: {
+            messages,
+            model: { id: 'Qwen3.8-27B-FP8', contextWindow: 128000, maxTokens: 16384 },
+          },
+        }
+      })
       const task = store.create({ name: 'Resumed Thinking Only Task', prompt: 'Do work', triggerType: 'agent' })
       await runner.startTask(task, mockProvider)
       await new Promise(resolve => setTimeout(resolve, 50))
@@ -476,12 +482,14 @@ describe('TaskRunner', () => {
     it('does not overwrite an aborted task once the agent run settles', async () => {
       const { Agent } = await import('@earendil-works/pi-agent-core')
       let resolvePrompt: (() => void) | null = null
-      vi.mocked(Agent as unknown as ReturnType<typeof vi.fn>).mockImplementationOnce(() => ({
-        subscribe: vi.fn(() => () => {}),
-        prompt: vi.fn(() => new Promise<void>((resolve) => { resolvePrompt = resolve })),
-        abort: vi.fn(() => resolvePrompt?.()),
-        state: { messages: [] },
-      }))
+      vi.mocked(Agent as unknown as ReturnType<typeof vi.fn>).mockImplementationOnce(function () {
+        return {
+          subscribe: vi.fn(() => () => {}),
+          prompt: vi.fn(() => new Promise<void>((resolve) => { resolvePrompt = resolve })),
+          abort: vi.fn(() => resolvePrompt?.()),
+          state: { messages: [] },
+        }
+      })
       const task = store.create({ name: 'Timeout Task', prompt: 'Do work', triggerType: 'agent' })
       await runner.startTask(task, mockProvider)
 
@@ -502,7 +510,7 @@ describe('TaskRunner', () => {
 
       let resolvePrompt: (() => void) | null = null
       let abortCalled = false
-      MockAgent.mockImplementationOnce(() => {
+      MockAgent.mockImplementationOnce(function () {
         return {
           subscribe: vi.fn(() => () => {}),
           prompt: vi.fn(() => new Promise<void>((resolve) => {
@@ -547,12 +555,14 @@ describe('TaskRunner', () => {
 
     async function nextAgentPrompt(prompt: () => Promise<void>, abort: () => void = () => {}): Promise<void> {
       const { Agent } = await import('@earendil-works/pi-agent-core')
-      vi.mocked(Agent as unknown as ReturnType<typeof vi.fn>).mockImplementationOnce(() => ({
-        subscribe: vi.fn(() => () => {}),
-        prompt: vi.fn(prompt),
-        abort: vi.fn(abort),
-        state: { messages: [] },
-      }))
+      vi.mocked(Agent as unknown as ReturnType<typeof vi.fn>).mockImplementationOnce(function () {
+        return {
+          subscribe: vi.fn(() => () => {}),
+          prompt: vi.fn(prompt),
+          abort: vi.fn(abort),
+          state: { messages: [] },
+        }
+      })
     }
 
     function createTask(sessionId: string) {
@@ -657,7 +667,7 @@ describe('TaskRunner', () => {
       const MockAgent = Agent as unknown as ReturnType<typeof vi.fn>
 
       let resolvePrompt: (() => void) | null = null
-      MockAgent.mockImplementationOnce(() => {
+      MockAgent.mockImplementationOnce(function () {
         return {
           subscribe: vi.fn(() => () => {}),
           prompt: vi.fn(() => new Promise<void>((resolve) => {
@@ -770,7 +780,7 @@ describe('TaskRunner', () => {
       const { Agent } = await import('@earendil-works/pi-agent-core')
       const MockAgent = Agent as unknown as ReturnType<typeof vi.fn>
 
-      MockAgent.mockImplementationOnce(() => {
+      MockAgent.mockImplementationOnce(function () {
         const messages: unknown[] = []
         return {
           subscribe: vi.fn(() => () => {}),
@@ -821,7 +831,7 @@ describe('TaskRunner', () => {
 
       let promptCount = 0
       const messages: unknown[] = []
-      MockAgent.mockImplementationOnce(() => {
+      MockAgent.mockImplementationOnce(function () {
         return {
           subscribe: vi.fn(() => () => {}),
           prompt: vi.fn(async () => {
@@ -886,7 +896,7 @@ describe('TaskRunner', () => {
 
       let promptCount = 0
       const messages: unknown[] = []
-      MockAgent.mockImplementationOnce(() => {
+      MockAgent.mockImplementationOnce(function () {
         return {
           subscribe: vi.fn(() => () => {}),
           prompt: vi.fn(async () => {
@@ -941,7 +951,7 @@ describe('TaskRunner', () => {
       const { Agent } = await import('@earendil-works/pi-agent-core')
       const MockAgent = Agent as unknown as ReturnType<typeof vi.fn>
 
-      MockAgent.mockImplementationOnce(() => {
+      MockAgent.mockImplementationOnce(function () {
         const messages: unknown[] = []
         return {
           subscribe: vi.fn(() => () => {}),
@@ -994,7 +1004,7 @@ describe('TaskRunner', () => {
       const { Agent } = await import('@earendil-works/pi-agent-core')
       const MockAgent = Agent as unknown as ReturnType<typeof vi.fn>
 
-      MockAgent.mockImplementationOnce(() => {
+      MockAgent.mockImplementationOnce(function () {
         const messages: unknown[] = []
         return {
           subscribe: vi.fn(() => () => {}),
@@ -1038,7 +1048,7 @@ describe('TaskRunner', () => {
         const MockAgent = Agent as unknown as ReturnType<typeof vi.fn>
         let callCount = 0
         let resumeAbort: (() => void) | null = null
-        MockAgent.mockImplementationOnce(() => {
+        MockAgent.mockImplementationOnce(function () {
           let subscribeFn: ((event: unknown) => void) | null = null
           const messages: unknown[] = []
           return {
@@ -1134,13 +1144,15 @@ describe('TaskRunner', () => {
       const { Agent } = await import('@earendil-works/pi-agent-core')
       const MockAgent = Agent as unknown as ReturnType<typeof vi.fn>
       let resolvePrompt: (() => void) | null = null
-      MockAgent.mockImplementationOnce(() => ({
-        subscribe: vi.fn(() => () => {}),
-        // Hang forever — no error, no return — simulating a dead provider.
-        prompt: vi.fn(() => new Promise<void>((resolve) => { resolvePrompt = resolve })),
-        abort: vi.fn(() => { if (resolvePrompt) resolvePrompt() }),
-        state: { messages: [] },
-      }))
+      MockAgent.mockImplementationOnce(function () {
+        return {
+          subscribe: vi.fn(() => () => {}),
+          // Hang forever — no error, no return — simulating a dead provider.
+          prompt: vi.fn(() => new Promise<void>((resolve) => { resolvePrompt = resolve })),
+          abort: vi.fn(() => { if (resolvePrompt) resolvePrompt() }),
+          state: { messages: [] },
+        }
+      })
 
       const task = store.create({
         name: 'Heartbeat-like Task',
@@ -1320,15 +1332,17 @@ describe('TaskRunner', () => {
       const { Agent } = await import('@earendil-works/pi-agent-core')
       const MockAgent = Agent as unknown as ReturnType<typeof vi.fn>
       let subscribeFn: ((event: unknown) => void) | null = null
-      MockAgent.mockImplementationOnce(() => ({
-        subscribe: vi.fn((fn: (event: unknown) => void) => {
-          subscribeFn = fn
-          return () => { subscribeFn = null }
-        }),
-        prompt: vi.fn(() => new Promise<void>(() => {})),
-        abort: vi.fn(),
-        state: { messages: [] },
-      }))
+      MockAgent.mockImplementationOnce(function () {
+        return {
+          subscribe: vi.fn((fn: (event: unknown) => void) => {
+            subscribeFn = fn
+            return () => { subscribeFn = null }
+          }),
+          prompt: vi.fn(() => new Promise<void>(() => {})),
+          abort: vi.fn(),
+          state: { messages: [] },
+        }
+      })
       const task = store.create({ name: 'Crashed Task', prompt: 'Wait a minute', triggerType: 'agent', sessionId: 'crash-sim-session' })
       await runner.startTask(task, mockProvider)
       subscribeFn!({ type: 'tool_execution_start', toolCallId: 'call-1', toolName: 'shell', args: { command: 'sleep 60' } })
@@ -1365,7 +1379,7 @@ describe('TaskRunner', () => {
       const { Agent } = await import('@earendil-works/pi-agent-core')
       const MockAgent = Agent as unknown as ReturnType<typeof vi.fn>
 
-      MockAgent.mockImplementationOnce(() => {
+      MockAgent.mockImplementationOnce(function () {
         return {
           subscribe: vi.fn(() => () => {}),
           prompt: vi.fn(async () => {
@@ -1405,7 +1419,7 @@ describe('TaskRunner', () => {
 
       let capturedOptions: { initialState: { tools: Array<{ name: string }>; systemPrompt: string } } | null = null
       const messages: unknown[] = []
-      MockAgent.mockImplementationOnce((options: unknown) => {
+      MockAgent.mockImplementationOnce(function (options: unknown) {
         capturedOptions = options as typeof capturedOptions
         return {
           subscribe: vi.fn(() => () => {}),
@@ -1484,7 +1498,7 @@ describe('TaskRunner', () => {
 
       let capturedOptions: { initialState: { tools: Array<{ name: string }>; systemPrompt: string } } | null = null
       const messages: unknown[] = []
-      MockAgent.mockImplementationOnce((options: unknown) => {
+      MockAgent.mockImplementationOnce(function (options: unknown) {
         capturedOptions = options as typeof capturedOptions
         return {
           subscribe: vi.fn(() => () => {}),
@@ -1528,7 +1542,7 @@ describe('TaskRunner', () => {
 
       let capturedOptions: { initialState: { tools: Array<{ name: string }>; systemPrompt: string } } | null = null
       const messages: unknown[] = []
-      MockAgent.mockImplementationOnce((options: unknown) => {
+      MockAgent.mockImplementationOnce(function (options: unknown) {
         capturedOptions = options as typeof capturedOptions
         return {
           subscribe: vi.fn(() => () => {}),
@@ -1599,7 +1613,7 @@ describe('TaskRunner', () => {
       const MockAgent = Agent as unknown as ReturnType<typeof vi.fn>
       const captured: { value: Captured | null } = { value: null }
       const messages: unknown[] = []
-      MockAgent.mockImplementationOnce((options: unknown) => {
+      MockAgent.mockImplementationOnce(function (options: unknown) {
         captured.value = options as Captured
         return {
           subscribe: vi.fn(() => () => {}),
@@ -1719,7 +1733,7 @@ describe('TaskRunner', () => {
       let subscribeFn: ((event: unknown) => void) | null = null
       let resolvePrompt: (() => void) | null = null
       let agentTools: AgentTool[] = []
-      vi.mocked(MockedAgent as unknown as ReturnType<typeof vi.fn>).mockImplementationOnce((options: unknown) => {
+      vi.mocked(MockedAgent as unknown as ReturnType<typeof vi.fn>).mockImplementationOnce(function (options: unknown) {
         const captured = options as NestedAgentOptions
         agentTools = captured.initialState.tools
         return {
@@ -2086,7 +2100,7 @@ return 'done';`,
       type Captured = { initialState: { systemPrompt: string } }
       const captured: { value: Captured | null } = { value: null }
       const messages: unknown[] = []
-      MockAgent.mockImplementationOnce((options: unknown) => {
+      MockAgent.mockImplementationOnce(function (options: unknown) {
         captured.value = options as Captured
         return {
           subscribe: vi.fn(() => () => {}),
@@ -2208,7 +2222,7 @@ return 'done';`,
     async function stubLongRunningAgent(): Promise<void> {
       const { Agent } = await import('@earendil-works/pi-agent-core')
       const MockAgent = Agent as unknown as ReturnType<typeof vi.fn>
-      MockAgent.mockImplementationOnce(() => {
+      MockAgent.mockImplementationOnce(function () {
         return {
           subscribe: vi.fn(() => () => {}),
           prompt: vi.fn(() => new Promise<void>(() => { /* never resolves */ })),
@@ -2345,7 +2359,7 @@ return 'done';`,
       // interval tick.
       let promptCount = 0
       const messages: unknown[] = []
-      MockAgent.mockImplementation(() => {
+      MockAgent.mockImplementation(function () {
         return {
           subscribe: vi.fn(() => () => {}),
           prompt: vi.fn(() => {
@@ -2418,7 +2432,7 @@ return 'done';`,
     it('reports duration based on actual elapsed time, not a TZ-offset artefact', async () => {
       const { Agent } = await import('@earendil-works/pi-agent-core')
       const MockAgent = Agent as unknown as ReturnType<typeof vi.fn>
-      MockAgent.mockImplementationOnce(() => {
+      MockAgent.mockImplementationOnce(function () {
         let subscribeFn: ((event: unknown) => void) | null = null
         const messages: unknown[] = []
         return {
@@ -2474,7 +2488,7 @@ return 'done';`,
 
       let subscribeFn: ((event: unknown) => void) | null = null
       let resumePromptResolve: (() => void) | null = null
-      MockAgent.mockImplementationOnce(() => {
+      MockAgent.mockImplementationOnce(function () {
         const messages: unknown[] = []
         return {
           subscribe: vi.fn((fn: (event: unknown) => void) => {
@@ -2571,15 +2585,17 @@ return 'done';`,
       const MockAgent = Agent as unknown as ReturnType<typeof vi.fn>
 
       let subscribeFn: ((event: unknown) => void) | null = null
-      MockAgent.mockImplementationOnce(() => ({
-        subscribe: vi.fn((fn: (event: unknown) => void) => {
-          subscribeFn = fn
-          return () => { subscribeFn = null }
-        }),
-        prompt: vi.fn(() => new Promise<void>(() => {})),
-        abort: vi.fn(),
-        state: { messages: [] },
-      }))
+      MockAgent.mockImplementationOnce(function () {
+        return {
+          subscribe: vi.fn((fn: (event: unknown) => void) => {
+            subscribeFn = fn
+            return () => { subscribeFn = null }
+          }),
+          prompt: vi.fn(() => new Promise<void>(() => {})),
+          abort: vi.fn(),
+          state: { messages: [] },
+        }
+      })
 
       const task = store.create({ name: 'Journal Task', prompt: 'work', triggerType: 'agent', sessionId })
       await runner.startTask(task, mockProvider)
@@ -2699,15 +2715,17 @@ return 'done';`,
       const MockAgent = Agent as unknown as ReturnType<typeof vi.fn>
       let subscribeFn: ((event: unknown) => void) | null = null
       const abort = vi.fn()
-      MockAgent.mockImplementationOnce(() => ({
-        subscribe: vi.fn((fn: (event: unknown) => void) => {
-          subscribeFn = fn
-          return () => { subscribeFn = null }
-        }),
-        prompt: vi.fn(() => new Promise<void>(() => {})),
-        abort,
-        state: { messages: [] },
-      }))
+      MockAgent.mockImplementationOnce(function () {
+        return {
+          subscribe: vi.fn((fn: (event: unknown) => void) => {
+            subscribeFn = fn
+            return () => { subscribeFn = null }
+          }),
+          prompt: vi.fn(() => new Promise<void>(() => {})),
+          abort,
+          state: { messages: [] },
+        }
+      })
 
       const task = store.create({ name: 'Looping Task', prompt: 'work', triggerType: 'agent', sessionId })
       await runner.startTask(task, mockProvider)
@@ -2790,7 +2808,7 @@ return 'done';`,
       type Captured = { initialState: { systemPrompt: string } }
       const captured: { value: Captured | null } = { value: null }
       const messages: unknown[] = []
-      MockAgent.mockImplementationOnce((options: unknown) => {
+      MockAgent.mockImplementationOnce(function (options: unknown) {
         captured.value = options as Captured
         return {
           subscribe: vi.fn(() => () => {}),
@@ -2871,7 +2889,7 @@ return 'done';`,
       const { Agent } = await import('@earendil-works/pi-agent-core')
       const MockAgent = Agent as unknown as ReturnType<typeof vi.fn>
       MockAgent.mockReset()
-      MockAgent.mockImplementation((options: CapturedAgentOptions) => {
+      MockAgent.mockImplementation(function (options: CapturedAgentOptions) {
         recordAgentOptions(options)
         let subscribeFn: ((event: unknown) => void) | null = null
         const messages: unknown[] = []

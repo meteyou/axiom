@@ -19,7 +19,7 @@ const { agentCalls } = vi.hoisted(() => ({
 }))
 
 vi.mock('@earendil-works/pi-agent-core', () => ({
-  Agent: vi.fn().mockImplementation((options: (typeof agentCalls)[number]) => {
+  Agent: vi.fn().mockImplementation(function (options: (typeof agentCalls)[number]) {
     agentCalls.push(options)
     return {
       subscribe: vi.fn(() => () => {}),
