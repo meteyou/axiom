@@ -1,4 +1,4 @@
-export type CronjobScheduleType = 'recurring' | 'fixedDate'
+type CronjobScheduleType = 'recurring' | 'fixedDate'
 
 const FIXED_FIELD = /^\d+(,\d+)*$/
 
