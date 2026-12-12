@@ -1,4 +1,4 @@
-import yaml from 'js-yaml'
+import { load as loadYaml } from 'js-yaml'
 import { currentToolNames } from './contracts/tool-names.js'
 
 /**
@@ -77,7 +77,7 @@ export function extractFrontmatter(content: string): { frontmatter: Record<strin
   const body = trimmed.slice(endIndex + 4).trim()
 
   try {
-    const parsed = yaml.load(yamlStr)
+    const parsed = loadYaml(yamlStr)
     if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
       return { frontmatter: null, body: content }
     }
