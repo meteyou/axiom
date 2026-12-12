@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { getConfigDir } from './config.js'
 import { decrypt, encrypt, maskApiKey } from './encryption.js'
-import { mcpCredentialMode, mcpServerPlaceholders, mcpServerUsesOAuth } from './mcp-config.js'
+import { canonicalMcpUrl, mcpCredentialMode, mcpServerPlaceholders, mcpServerUsesOAuth } from './mcp-config.js'
 import type { McpServerEntry } from './mcp-config.js'
 import type { McpOAuthState } from '@earendil-works/pi-mcp/oauth'
 
@@ -70,6 +70,25 @@ export interface McpResolvedCredential {
   values: Record<string, string>
 }
 
+/** A stored credential exists but cannot be decrypted; it must not be treated as absent. */
+export class McpCredentialUnreadableError extends Error {
+  constructor(readonly server: string, what: string, options?: { cause?: unknown }) {
+    super(`Stored ${what} of MCP server "${server}" cannot be decrypted; set it again under ${MCP_SETTINGS_TAB_HINT}`, options)
+    this.name = 'McpCredentialUnreadableError'
+  }
+}
+
+/** Strict reads throw {@link McpCredentialUnreadableError}; lenient reads log and skip the value. */
+function decryptValue(server: string, what: string, encrypted: string, strict: boolean): string | undefined {
+  try {
+    return decrypt(encrypted)
+  } catch (err) {
+    if (strict) throw new McpCredentialUnreadableError(server, what, { cause: err })
+    console.warn(`[mcp] Failed to decrypt ${what} of server "${server}", skipping`)
+    return undefined
+  }
+}
+
 function credentialsPath(options: McpCredentialStoreOptions): string {
   return path.join(options.dir ?? getConfigDir(), options.fileName ?? MCP_CREDENTIALS_FILE)
 }
@@ -90,16 +109,13 @@ function writeFile(content: CredentialsFile, options: McpCredentialStoreOptions)
   fs.renameSync(tmp, file)
 }
 
-/** Decrypted placeholder values of one server. Values that fail to decrypt are skipped. */
-export function loadMcpPlaceholderValues(server: string, options: McpCredentialStoreOptions = {}): Record<string, string> {
+/** Decrypted placeholder values of one server. Values that fail to decrypt are skipped unless `strict`. */
+export function loadMcpPlaceholderValues(server: string, options: McpCredentialStoreOptions = {}, strict = false): Record<string, string> {
   const stored = readFile(options).servers[server]?.placeholders ?? {}
   const values: Record<string, string> = {}
   for (const [name, encrypted] of Object.entries(stored)) {
-    try {
-      values[name] = decrypt(encrypted)
-    } catch {
-      console.warn(`[mcp] Failed to decrypt credential "${name}" of server "${server}", skipping`)
-    }
+    const value = decryptValue(server, `credential "${name}"`, encrypted, strict)
+    if (value !== undefined) values[name] = value
   }
   return values
 }
@@ -129,19 +145,13 @@ function updateServer(content: CredentialsFile, server: string, patch: Partial<S
   else delete content.servers[server]
 }
 
-function decryptOptional(server: string, what: string, encrypted: string | undefined): string | undefined {
-  if (!encrypted) return undefined
-  try {
-    return decrypt(encrypted)
-  } catch {
-    console.warn(`[mcp] Failed to decrypt ${what} of server "${server}", skipping`)
-    return undefined
-  }
+function decryptOptional(server: string, what: string, encrypted: string | undefined, strict = false): string | undefined {
+  return encrypted ? decryptValue(server, what, encrypted, strict) : undefined
 }
 
 /** The stored OAuth state of a server as JSON, or undefined. */
-export function loadMcpOAuthStateJson(server: string, options: McpCredentialStoreOptions = {}): string | undefined {
-  return decryptOptional(server, 'OAuth state', readFile(options).servers[server]?.oauth)
+export function loadMcpOAuthStateJson(server: string, options: McpCredentialStoreOptions = {}, strict = false): string | undefined {
+  return decryptOptional(server, 'OAuth state', readFile(options).servers[server]?.oauth, strict)
 }
 
 /**
@@ -149,8 +159,12 @@ export function loadMcpOAuthStateJson(server: string, options: McpCredentialStor
  * for another URL: the state is keyed by server name, and its tokens must never be
  * sent to a URL the admin changed the entry to.
  */
-export function loadMcpOAuthState(server: { name: string; url: string }, options: McpCredentialStoreOptions = {}): McpOAuthState | undefined {
-  const json = loadMcpOAuthStateJson(server.name, options)
+export function loadMcpOAuthState(
+  server: { name: string; url: string },
+  options: McpCredentialStoreOptions = {},
+  strict = false,
+): McpOAuthState | undefined {
+  const json = loadMcpOAuthStateJson(server.name, options, strict)
   if (!json) return undefined
   let state: McpOAuthState
   try {
@@ -158,7 +172,7 @@ export function loadMcpOAuthState(server: { name: string; url: string }, options
   } catch (err) {
     throw new Error(`Stored OAuth state of MCP server "${server.name}" is not valid JSON: ${(err as Error).message}`, { cause: err })
   }
-  return state.serverUrl === server.url ? state : undefined
+  return state.serverUrl === canonicalMcpUrl(server.url) ? state : undefined
 }
 
 /** `null` deletes the OAuth state (sign-out). */
@@ -216,15 +230,15 @@ export function deleteAllMcpCredentials(options: McpCredentialStoreOptions): voi
 }
 
 /** Whether a store holds a complete own credential for the server (all placeholders, or an OAuth sign-in). */
-export function hasCompleteMcpCredential(server: McpServerEntry, options: McpCredentialStoreOptions): boolean {
+export function hasCompleteMcpCredential(server: McpServerEntry, options: McpCredentialStoreOptions, strict = false): boolean {
   const placeholders = mcpServerPlaceholders(server)
   if (placeholders.length > 0) {
-    const stored = loadMcpPlaceholderValues(server.name, options)
+    const stored = loadMcpPlaceholderValues(server.name, options, strict)
     return placeholders.every(name => !!stored[name])
   }
   if (!mcpServerUsesOAuth(server)) return false
   // The OAuth state is saved when a sign-in starts; only tokens make it a usable credential.
-  return !!loadMcpOAuthState(server, options)?.tokens?.access_token
+  return !!loadMcpOAuthState(server, options, strict)?.tokens?.access_token
 }
 
 /** How many users have set a complete own credential for the server; never reveals values. */
@@ -266,6 +280,8 @@ function collect(placeholders: string[], stored: Record<string, string>) {
  * `shared` uses `global`; `per_user` only the caller's own credential, so it is
  * unavailable without a user; `per_user_or_shared` the caller's own credential
  * when complete, else `global`. A server without placeholders and OAuth is always `global`.
+ * Throws {@link McpCredentialUnreadableError} when the caller's own credential cannot be
+ * decrypted, so a run never silently switches to the shared account.
  */
 export function resolveMcpCredential(
   server: McpServerEntry,
@@ -277,13 +293,13 @@ export function resolveMcpCredential(
   const hasCredential = placeholders.length > 0 || mcpServerUsesOAuth(server)
   const store = caller === MCP_GLOBAL_CREDENTIAL_OWNER ? null : ownerStoreLookup(caller)
   const own = (): McpResolvedCredential => {
-    const stored = store && placeholders.length > 0 ? loadMcpPlaceholderValues(server.name, store) : {}
+    const stored = store && placeholders.length > 0 ? loadMcpPlaceholderValues(server.name, store, true) : {}
     const { values, missing } = collect(placeholders, stored)
-    const complete = store !== null && (placeholders.length > 0 ? missing.length === 0 : hasCompleteMcpCredential(server, store))
+    const complete = store !== null && (placeholders.length > 0 ? missing.length === 0 : hasCompleteMcpCredential(server, store, true))
     return { owner: caller, complete, missing: store ? missing : placeholders, values }
   }
   if (hasCredential && mode === 'per_user') return own()
-  if (hasCredential && mode === 'per_user_or_shared' && store && hasCompleteMcpCredential(server, store)) return own()
+  if (hasCredential && mode === 'per_user_or_shared' && store && hasCompleteMcpCredential(server, store, true)) return own()
   const stored = placeholders.length > 0 ? loadMcpPlaceholderValues(server.name, globalStore) : {}
   const { values, missing } = collect(placeholders, stored)
   return { owner: MCP_GLOBAL_CREDENTIAL_OWNER, complete: missing.length === 0, missing, values }

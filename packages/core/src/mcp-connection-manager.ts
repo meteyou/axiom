@@ -1,13 +1,13 @@
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createHash } from 'node:crypto'
-import { McpAuthRequiredError, McpClient, McpHttpError, StdioTransport, StreamableHttpTransport } from '@earendil-works/pi-mcp'
+import { McpAuthRequiredError, McpClient, McpHttpError, McpSessionExpiredError, StdioTransport, StreamableHttpTransport } from '@earendil-works/pi-mcp'
 import type { AuthProvider, McpTransport, Tool as McpTool } from '@earendil-works/pi-mcp'
 import { createMcpAuthProvider, McpOAuthAuthorizationRequiredError } from '@earendil-works/pi-mcp/oauth'
 import type { McpAuthProvider, McpOAuthServerStore, OAuthChallenge } from '@earendil-works/pi-mcp/oauth'
 import { applyMcpPlaceholders, loadMcpServers, mcpCredentialMode, mcpServerUsesOAuth } from './mcp-config.js'
 import type { McpServerEntry } from './mcp-config.js'
-import { MCP_SETTINGS_TAB_HINT, mcpCredentialStoreForOwner, resolveMcpCredential } from './mcp-credential-store.js'
+import { MCP_SETTINGS_TAB_HINT, McpCredentialUnreadableError, mcpCredentialStoreForOwner, resolveMcpCredential } from './mcp-credential-store.js'
 import { createMcpOAuthStore, MCP_OAUTH_CLIENT_NAME, mcpOAuthSettings } from './mcp-oauth.js'
 import { getWorkspaceDir } from './workspace.js'
 
@@ -124,13 +124,21 @@ export class McpConnectionManager {
     return this.options.connectTimeoutMs ?? MCP_DEFAULT_CONNECT_TIMEOUT_MS
   }
 
-  /** Configured servers, enabled or not. Read once on first use. */
+  /** Configured servers, enabled or not. Read once on first use; an unreadable file means none until a reload succeeds. */
   getServers(): McpServerEntry[] {
     if (!this.servers) {
-      const load = this.options.loadServers ?? (() => loadMcpServers({ logger: this.options.logger }))
-      this.servers = load()
+      try {
+        this.servers = this.loadServers()
+      } catch (err) {
+        this.options.logger?.warn?.(`[mcp] ${errorText(err)}`)
+        this.servers = []
+      }
     }
     return this.servers
+  }
+
+  private loadServers(): McpServerEntry[] {
+    return (this.options.loadServers ?? (() => loadMcpServers({ logger: this.options.logger })))()
   }
 
   getEnabledServers(): McpServerEntry[] {
@@ -141,7 +149,15 @@ export class McpConnectionManager {
   // Called through getMcpConnectionManager(); Fallow does not resolve the call site.
   // fallow-ignore-next-line unused-class-member
   getUsableServers(owner: McpCredentialOwner = MCP_GLOBAL_OWNER): McpServerEntry[] {
-    return this.getEnabledServers().filter(server => this.resolveCredential(server, owner).complete)
+    return this.getEnabledServers().filter(server => {
+      try {
+        return this.resolveCredential(server, owner).complete
+      } catch (err) {
+        if (!(err instanceof McpCredentialUnreadableError)) throw err
+        this.options.logger?.warn?.(`[mcp] ${err.message}`)
+        return false
+      }
+    })
   }
 
   /**
@@ -184,6 +200,7 @@ export class McpConnectionManager {
       slot = { server, owner: effectiveOwner, state: 'disconnected', stderr: '', activeCalls: 0 }
       this.slots.set(key, slot)
     }
+    if (!credential.complete) return this.rejectIncomplete(key, slot, credential)
     if (slot.state === 'connected' && slot.connection) {
       this.scheduleIdleClose(key, slot)
       return Promise.resolve(slot.connection)
@@ -192,11 +209,6 @@ export class McpConnectionManager {
 
     const current = slot
     current.credentialKey = credentialKey(credential.values)
-    if (!credential.complete) {
-      current.state = 'needs_credential'
-      current.error = needsCredentialText(server, credential.missing)
-      return Promise.reject(new McpServerUnavailableError(serverName, current.error))
-    }
     current.state = 'connecting'
     current.error = undefined
     current.stderr = ''
@@ -217,7 +229,11 @@ export class McpConnectionManager {
     return pending
   }
 
-  /** Run one call on a connection; the connection is not closed for idleness while calls run. */
+  /**
+   * Run one call on a connection; the connection is not closed for idleness while calls run.
+   * A call failing because the session expired or the server rejects the credential closes the
+   * connection, so the next call reconnects; the failed call itself is not retried.
+   */
   async track<T>(connection: McpConnection, call: () => Promise<T>): Promise<T> {
     const key = slotKey(connection.server.name, connection.owner)
     const slot = this.slots.get(key)
@@ -225,10 +241,52 @@ export class McpConnectionManager {
     slot.activeCalls++
     try {
       return await call()
+    } catch (err) {
+      if (this.slots.get(key) === slot && slot.connection === connection) this.handleCallFailure(key, slot, err)
+      throw err
     } finally {
       slot.activeCalls--
       if (this.slots.get(key) === slot) this.scheduleIdleClose(key, slot)
     }
+  }
+
+  /** A connection opened with a credential that is gone since is closed, never reused. */
+  private rejectIncomplete(key: string, slot: Slot, credential: McpCredentialResolution): Promise<never> {
+    let current = slot
+    if (slot.connection || slot.pending) {
+      this.slots.delete(key)
+      this.closeInBackground(slot)
+      current = { server: slot.server, owner: slot.owner, state: 'disconnected', stderr: '', activeCalls: 0 }
+      this.slots.set(key, current)
+    }
+    current.credentialKey = credentialKey(credential.values)
+    current.state = 'needs_credential'
+    current.error = needsCredentialText(current.server, credential.missing)
+    return Promise.reject(new McpServerUnavailableError(current.server.name, current.error))
+  }
+
+  private handleCallFailure(key: string, slot: Slot, err: unknown): void {
+    if (hasCause(err, current => current instanceof McpSessionExpiredError)) {
+      this.options.logger?.warn?.(`[mcp] Session of "${slot.server.name}" expired; reconnecting on the next call`)
+      this.slots.delete(key)
+      this.closeInBackground(slot)
+      return
+    }
+    if (!isAuthRequired(err)) return
+    const connection = slot.connection
+    slot.connection = undefined
+    if (mcpServerUsesOAuth(slot.server)) {
+      slot.state = 'needs_sign_in'
+      slot.error = MCP_NEEDS_SIGN_IN_TEXT
+    } else {
+      slot.state = 'failed'
+      slot.error = errorText(withHttpStatus(err))
+    }
+    connection?.client.close().catch(() => {})
+  }
+
+  private closeInBackground(slot: Slot): void {
+    this.closeSlot(slot).catch(err => this.options.logger?.warn?.(`[mcp] Closing "${slot.server.name}" failed: ${errorText(err)}`))
   }
 
   private scheduleIdleClose(key: string, slot: Slot): void {
@@ -339,8 +397,7 @@ export class McpConnectionManager {
    */
   async reload(): Promise<void> {
     if (this.closed) return
-    const load = this.options.loadServers ?? (() => loadMcpServers({ logger: this.options.logger }))
-    const next = load()
+    const next = this.loadServers()
     this.servers = next
     const byName = new Map(next.map(server => [server.name, server]))
     const stale: Slot[] = []
@@ -355,6 +412,7 @@ export class McpConnectionManager {
       if (
         current
         && credential
+        && credential.complete
         && JSON.stringify(current) === JSON.stringify(slot.server)
         && (credential.owner ?? slot.owner) === slot.owner
         && credentialKey(credential.values) === slot.credentialKey
@@ -455,12 +513,7 @@ export class McpConnectionManager {
         slot.connection = undefined
         slot.state = 'disconnected'
       })
-      client.onNotification('notifications/tools/list_changed', () => {
-        client.listTools().then(next => {
-          connection.tools = next
-          for (const listener of this.toolsListeners) listener()
-        }).catch(err => this.options.logger?.warn?.(`[mcp] Tool list refresh of "${server.name}" failed: ${errorText(err)}`))
-      })
+      this.watchToolList(slot, connection)
       slot.connection = connection
       slot.state = 'connected'
       return connection
@@ -468,6 +521,30 @@ export class McpConnectionManager {
       await client.close().catch(() => {})
       throw err
     }
+  }
+
+  /** Re-lists tools on `list_changed`; one request at a time, at most one queued, so an older answer never wins. */
+  private watchToolList(slot: Slot, connection: McpConnection): void {
+    let refreshing = false
+    let refreshAgain = false
+    const refresh = (): void => {
+      if (refreshing) {
+        refreshAgain = true
+        return
+      }
+      refreshing = true
+      refreshAgain = false
+      connection.client.listTools().then(next => {
+        if (slot.connection !== connection) return
+        connection.tools = next
+        for (const listener of this.toolsListeners) listener()
+      }).catch(err => this.options.logger?.warn?.(`[mcp] Tool list refresh of "${connection.server.name}" failed: ${errorText(err)}`))
+        .finally(() => {
+          refreshing = false
+          if (refreshAgain && slot.connection === connection) refresh()
+        })
+    }
+    connection.client.onNotification('notifications/tools/list_changed', refresh)
   }
 }
 
@@ -490,13 +567,17 @@ function createTransport(
   })
 }
 
-function isAuthRequired(err: unknown): boolean {
+function hasCause(err: unknown, match: (current: unknown) => boolean): boolean {
   for (let current = err; current; current = (current as { cause?: unknown }).cause) {
-    if (current instanceof McpOAuthAuthorizationRequiredError) return true
-    if (current instanceof McpAuthRequiredError) return true
-    if (current instanceof McpHttpError && current.status === 401) return true
+    if (match(current)) return true
   }
   return false
+}
+
+function isAuthRequired(err: unknown): boolean {
+  return hasCause(err, current => current instanceof McpOAuthAuthorizationRequiredError
+    || current instanceof McpAuthRequiredError
+    || (current instanceof McpHttpError && current.status === 401))
 }
 
 function isTransientConnectError(err: unknown): boolean {

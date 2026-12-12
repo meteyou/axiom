@@ -1,4 +1,4 @@
-import { MCP_CREDENTIAL_MODES, MCP_SERVER_DESCRIPTION_MAX_CHARS, isMcpCredentialMode, type McpServerInput } from '@axiom/core'
+import { MCP_CREDENTIAL_MODES, MCP_SERVER_DESCRIPTION_MAX_CHARS, isMcpCredentialMode, mcpServerNameLengthError, type McpServerInput } from '@axiom/core'
 
 export type ParseResult<T> = { ok: true; value: T } | { ok: false; error: string }
 
@@ -25,6 +25,8 @@ export function parseMcpServerBody(body: unknown): ParseResult<McpServerBody> {
   if (!SERVER_NAME.test(name)) {
     return { ok: false, error: `Invalid server name "${name}": use letters, digits, "_" and "-"` }
   }
+  const lengthError = mcpServerNameLengthError(name)
+  if (lengthError) return { ok: false, error: lengthError }
   if (b.enabled !== undefined && typeof b.enabled !== 'boolean') {
     return { ok: false, error: 'enabled must be a boolean' }
   }
@@ -170,6 +172,26 @@ export interface McpTestBody {
   credentials: Record<string, string | null>
 }
 
+export interface McpServerSaveBody {
+  server: McpServerBody
+  /** Placeholder values saved together with the server; null or "" clears a value. */
+  credentials: Record<string, string | null>
+}
+
+function parseOptionalCredentials(b: Record<string, unknown>): ParseResult<Record<string, string | null>> {
+  return b.credentials === undefined || b.credentials === null ? { ok: true, value: {} } : parseCredentialBody({ values: b.credentials })
+}
+
+/** A server body plus optional `credentials`, written in one step so the server never starts with stale values. */
+export function parseMcpServerSaveBody(body: unknown): ParseResult<McpServerSaveBody> {
+  const b = toRecord(body)
+  const server = parseMcpServerBody(b)
+  if (!server.ok) return server
+  const credentials = parseOptionalCredentials(b)
+  if (!credentials.ok) return credentials
+  return { ok: true, value: { server: server.value, credentials: credentials.value } }
+}
+
 /** A server body plus `credentials` (entered placeholder values) and `previousName`. */
 export function parseMcpTestBody(body: unknown): ParseResult<McpTestBody> {
   const b = toRecord(body)
@@ -178,7 +200,7 @@ export function parseMcpTestBody(body: unknown): ParseResult<McpTestBody> {
   if (b.previousName !== undefined && b.previousName !== null && typeof b.previousName !== 'string') {
     return { ok: false, error: 'previousName must be a string' }
   }
-  const credentials = b.credentials === undefined ? { ok: true as const, value: {} } : parseCredentialBody({ values: b.credentials })
+  const credentials = parseOptionalCredentials(b)
   if (!credentials.ok) return credentials
   return {
     ok: true,

@@ -38,6 +38,9 @@ export function createMcpAgentTool(
     namespace,
     async execute(_toolCallId, params, signal): Promise<AgentToolResult<unknown>> {
       const current = await manager.connect(serverName, owner)
+      if (isMcpToolHidden(current.server.hiddenTools, tool.name)) {
+        throw new Error(`MCP tool "${tool.name}" of server "${serverName}" is hidden`)
+      }
       const result = await manager.track(current, () => current.client.callTool(tool.name, (params ?? {}) as Record<string, unknown>, {
         signal,
         timeoutMs: current.requestTimeoutMs,
@@ -67,12 +70,25 @@ function failingTool(name: string, server: string, reason: string): NamespacedAg
   }
 }
 
-function withTimeout<T>(promise: Promise<T>, ms: number, server: string): Promise<T> {
+/** `promise`, or a rejection after `ms` or once `signal` aborts; the connection attempt itself keeps running. */
+function withDeadline<T>(promise: Promise<T>, ms: number, server: string, signal?: AbortSignal): Promise<T> {
   let timer: NodeJS.Timeout | undefined
-  const timeout = new Promise<never>((_, reject) => {
+  let onAbort: (() => void) | undefined
+  const deadline = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error(`MCP server "${server}" is unavailable: still connecting after ${ms} ms`)), ms)
+    onAbort = () => reject(abortError(signal))
+    if (signal?.aborted) onAbort()
+    else signal?.addEventListener('abort', onAbort, { once: true })
   })
-  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer))
+  return Promise.race([promise, deadline]).finally(() => {
+    clearTimeout(timer)
+    if (onAbort) signal?.removeEventListener('abort', onAbort)
+  })
+}
+
+function abortError(signal?: AbortSignal): Error {
+  const reason: unknown = signal?.reason
+  return reason instanceof Error ? reason : new Error('MCP tool discovery was cancelled')
 }
 
 /**
@@ -85,15 +101,16 @@ export function createMcpScriptToolSource(
   getOwner: () => McpCredentialOwner = () => MCP_GLOBAL_OWNER,
 ): ScriptToolSource {
   return {
-    async resolve(source: string): Promise<NamespacedAgentTool[]> {
+    async resolve(source: string, signal?: AbortSignal): Promise<NamespacedAgentTool[]> {
       const servers = manager.getEnabledServers()
       if (servers.length === 0) return []
       const usesDiscovery = DISCOVERY_GLOBALS.test(source)
       const needed = servers.filter(server => usesDiscovery || source.includes(mcpNamespace(server.name)))
       const owner = getOwner()
       const settled = await Promise.allSettled(
-        needed.map(server => withTimeout(manager.connect(server.name, owner), manager.connectTimeoutMs, server.name)),
+        needed.map(server => withDeadline(manager.connect(server.name, owner), manager.connectTimeoutMs, server.name, signal)),
       )
+      if (signal?.aborted) throw abortError(signal)
 
       const tools: NamespacedAgentTool[] = []
       const taken = new Set<string>()

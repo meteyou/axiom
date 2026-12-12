@@ -12,6 +12,8 @@ import {
   setMcpOAuthClientSecret,
   startMcpOAuthSignIn,
   McpServerConfigError,
+  McpCredentialUnreadableError,
+  canonicalMcpUrl,
   countMcpOwnCredentials,
   deleteMcpCredentials,
   deleteMcpCredentialsEverywhere,
@@ -32,7 +34,7 @@ import {
   resolveMcpCredential,
 } from '@axiom/core'
 import type { McpCredentialStoreOptions, UserScope } from '@axiom/core'
-import type { McpConnectionManager, McpHttpServerEntry, McpOAuthAuthorization, McpServerEntry } from '@axiom/core'
+import type { McpConnectionInfo, McpConnectionManager, McpHttpServerEntry, McpOAuthAuthorization, McpServerEntry } from '@axiom/core'
 import { mapMcpServer, mapMcpTool, mapMcpUserServer } from './mapper.js'
 import type { McpCredentialSource, McpServerView, McpUserServerView } from './mapper.js'
 import { parseMcpServerBody } from './schema.js'
@@ -158,22 +160,45 @@ export function createMcpService(options: McpServiceOptions = {}) {
     return mcpCredentialMode(server) !== 'shared' && mcpServerUsesOAuth(server)
   }
 
+  /** Source and state come from the same credential resolution the runtime uses. */
   function toUserView(server: McpServerEntry, user: UserScope): McpUserServerView {
     const caller = mcpCallerFor(user)
     const store = mcpUserCredentialStoreOptions(user.paths)
     const placeholders = acceptsOwnCredential(server) ? getMcpPlaceholderStatus(server, store) : []
-    const info = connections().getConnectionInfo(server.name, caller)
-    if (!acceptsOwnSignIn(server)) {
-      const resolved = resolveMcpCredential(server, caller)
-      const source: McpCredentialSource = !resolved.complete ? 'none' : resolved.owner === caller ? 'own' : 'shared'
-      return mapMcpUserServer(server, info, placeholders, source, null)
+    const oauth = acceptsOwnSignIn(server) ? { signedIn: hasMcpOAuthTokens(server as McpHttpServerEntry, store) } : null
+    let resolved: ReturnType<typeof resolveMcpCredential>
+    let info: McpConnectionInfo
+    try {
+      resolved = resolveMcpCredential(server, caller)
+      info = connections().getConnectionInfo(server.name, caller)
+    } catch (err) {
+      if (!(err instanceof McpCredentialUnreadableError)) throw err
+      return mapMcpUserServer(server, { server: server.name, owner: caller, state: 'failed', error: err.message, tools: [] }, placeholders, 'none', oauth)
     }
-    const signedIn = hasMcpOAuthTokens(server as McpHttpServerEntry, store)
-    if (signedIn) return mapMcpUserServer(server, info, placeholders, 'own', { signedIn })
-    if (mcpCredentialMode(server) === 'per_user') {
-      return mapMcpUserServer(server, { ...info, state: 'needs_sign_in', error: undefined, tools: [] }, placeholders, 'none', { signedIn })
-    }
-    return mapMcpUserServer(server, info, placeholders, 'shared', { signedIn })
+    const source: McpCredentialSource = !resolved.complete ? 'none' : resolved.owner === caller ? 'own' : 'shared'
+    const needsOwnSignIn = !resolved.complete
+      && mcpCredentialMode(server) === 'per_user'
+      && mcpServerUsesOAuth(server)
+      && mcpServerPlaceholders(server).length === 0
+    const view = needsOwnSignIn ? { ...info, state: 'needs_sign_in' as const, error: undefined, tools: [] } : info
+    return mapMcpUserServer(server, view, placeholders, source, oauth)
+  }
+
+  /** Drops credentials that no longer fit a replaced entry: OAuth state of another URL, personal credentials of a now shared server. */
+  function reconcileCredentials(name: string, previous: McpServerEntry | undefined, entry: McpServerEntry): void {
+    const previousUrl = previous?.kind === 'http' ? canonicalMcpUrl(previous.url) : null
+    if (previousUrl !== null && (entry.kind !== 'http' || canonicalMcpUrl(entry.url) !== previousUrl)) deleteMcpOAuthStateEverywhere(name)
+    if (previous && mcpCredentialMode(entry) === 'shared' && mcpCredentialMode(previous) !== 'shared') deleteMcpPersonalCredentialsEverywhere(name)
+  }
+
+  function checkPlaceholderNames(entry: McpServerEntry, values: Record<string, string | null>): void {
+    const known = new Set(mcpServerPlaceholders(entry))
+    const unknown = Object.keys(values).find(key => values[key] !== null && !known.has(key))
+    if (unknown) throw new McpServerConfigError(`Server "${entry.name}" has no placeholder \${${unknown}}`, 'invalid')
+  }
+
+  function saveCredentials(name: string, values: Record<string, string | null>): void {
+    if (Object.keys(values).length > 0) setMcpPlaceholderValues(name, values)
   }
 
   function findOwnSignInServer(name: string): McpHttpServerEntry {
@@ -263,6 +288,7 @@ export function createMcpService(options: McpServiceOptions = {}) {
   }
 
   function takeSignInStatus(loginId: string, userId: number | null): { status: 'pending' } | { status: 'error'; error: string } | { status: 'completed'; session: SignInSession } {
+    pruneSignInSessions()
     const session = signInSessions.get(loginId)
     if (!session || (session.user?.id ?? null) !== userId) throw new McpSignInNotFoundError()
     if (session.status === 'pending') return { status: 'pending' }
@@ -272,6 +298,7 @@ export function createMcpService(options: McpServiceOptions = {}) {
   }
 
   async function completePasted(name: string, loginId: string, pastedUrl: string, userId: number | null): Promise<void> {
+    pruneSignInSessions()
     const session = signInSessions.get(loginId)
     if (!session || session.server !== name || session.status !== 'pending' || (session.user?.id ?? null) !== userId) {
       throw new McpSignInNotFoundError()
@@ -284,6 +311,83 @@ export function createMcpService(options: McpServiceOptions = {}) {
     }
     await finishSignIn(session, response)
     signInSessions.delete(loginId)
+  }
+
+  /** Writes (or, in a dry run, checks) each snippet entry; `written` collects what reached the config file. */
+  function importEntries(
+    entries: McpImportBody['entries'],
+    replace: string[],
+    dryRun: boolean,
+    results: McpImportResult[],
+    written: McpServerBody[],
+  ): void {
+    const namespaces = new Map<string, string>()
+    for (const [rawName, raw] of Object.entries(entries)) {
+      const invalid = (error: string, kind: McpImportResult['kind'] = null) =>
+        results.push({ name: rawName, kind, status: 'invalid', error, placeholders: [] })
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+        invalid('The entry must be an object')
+        continue
+      }
+      const rawEntry = raw as Record<string, unknown>
+      const parsed = parseMcpServerBody({ ...rawEntry, name: rawName })
+      if (!parsed.ok) {
+        invalid(parsed.error)
+        continue
+      }
+      const body = parsed.value
+      const { name, oauthClientSecret: _secret, ...input } = body
+      const namespace = name.replace(/-/g, '_')
+      const sibling = namespaces.get(namespace)
+      if (sibling !== undefined) {
+        invalid(`The name clashes with "${sibling}" in the snippet: names may not differ only in "-" and "_"`, body.kind ?? 'stdio')
+        continue
+      }
+      namespaces.set(namespace, name)
+
+      const { oauth: rawOAuth, ...rest } = rawEntry
+      const baseEntry: Record<string, unknown> = rawOAuth && typeof rawOAuth === 'object' && !Array.isArray(rawOAuth)
+        ? { ...rest, oauth: { ...rawOAuth as Record<string, unknown> } }
+        : rest
+      delete (baseEntry.oauth as Record<string, unknown> | undefined)?.clientSecret
+      const save = (previousName?: string) => saveMcpServer(name, input, { previousName, baseEntry, dryRun })
+      let status: McpImportStatus = 'create'
+      let entry: McpServerEntry
+      try {
+        try {
+          entry = save()
+        } catch (err) {
+          if (!(err instanceof McpServerConfigError) || err.code !== 'conflict') throw err
+          const exists = (() => {
+            try {
+              saveMcpServer(name, input, { previousName: name, baseEntry, dryRun: true })
+              return true
+            } catch (inner) {
+              if (inner instanceof McpServerConfigError) return false
+              throw inner
+            }
+          })()
+          if (!exists) throw err
+          if (!replace.includes(name)) {
+            results.push({ name, kind: body.kind ?? 'stdio', status: 'exists', error: `An MCP server named "${name}" already exists`, placeholders: [] })
+            continue
+          }
+          status = 'replace'
+          const previous = connections().getServers().find(server => server.name === name)
+          entry = save(name)
+          if (!dryRun) {
+            written.push(body)
+            reconcileCredentials(name, previous, entry)
+          }
+        }
+      } catch (err) {
+        if (!(err instanceof McpServerConfigError)) throw err
+        invalid(err.message, body.kind ?? 'stdio')
+        continue
+      }
+      if (!dryRun && status === 'create') written.push(body)
+      results.push({ name, kind: entry.kind, status, error: null, placeholders: mcpServerPlaceholders(entry) })
+    }
   }
 
   return {
@@ -314,10 +418,12 @@ export function createMcpService(options: McpServiceOptions = {}) {
       return connections().getServers().map(toView)
     },
 
-    async createServer(body: McpServerBody): Promise<McpServerView> {
+    async createServer(body: McpServerBody, credentials: Record<string, string | null> = {}): Promise<McpServerView> {
       const { name, oauthClientSecret: _secret, ...input } = body
+      checkPlaceholderNames(saveMcpServer(name, input, { dryRun: true }), credentials)
       saveMcpServer(name, input)
       saveClientSecret(name, body)
+      saveCredentials(name, credentials)
       await connections().reload()
       return toView(find(name))
     },
@@ -349,81 +455,25 @@ export function createMcpService(options: McpServiceOptions = {}) {
 
     async importServers({ entries, replace, dryRun }: McpImportBody): Promise<McpImportResult[]> {
       const results: McpImportResult[] = []
-      const namespaces = new Map<string, string>()
       const written: McpServerBody[] = []
-      for (const [rawName, raw] of Object.entries(entries)) {
-        const invalid = (error: string, kind: McpImportResult['kind'] = null) =>
-          results.push({ name: rawName, kind, status: 'invalid', error, placeholders: [] })
-        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-          invalid('The entry must be an object')
-          continue
-        }
-        const rawEntry = raw as Record<string, unknown>
-        const parsed = parseMcpServerBody({ ...rawEntry, name: rawName })
-        if (!parsed.ok) {
-          invalid(parsed.error)
-          continue
-        }
-        const body = parsed.value
-        const { name, oauthClientSecret: _secret, ...input } = body
-        const namespace = name.replace(/-/g, '_')
-        const sibling = namespaces.get(namespace)
-        if (sibling !== undefined) {
-          invalid(`The name clashes with "${sibling}" in the snippet: names may not differ only in "-" and "_"`, body.kind ?? 'stdio')
-          continue
-        }
-        namespaces.set(namespace, name)
-
-        const { oauth: rawOAuth, ...rest } = rawEntry
-        const baseEntry: Record<string, unknown> = rawOAuth && typeof rawOAuth === 'object' && !Array.isArray(rawOAuth)
-          ? { ...rest, oauth: { ...rawOAuth as Record<string, unknown> } }
-          : rest
-        delete (baseEntry.oauth as Record<string, unknown> | undefined)?.clientSecret
-        const save = (previousName?: string) => saveMcpServer(name, input, { previousName, baseEntry, dryRun })
-        let status: McpImportStatus = 'create'
-        let entry: McpServerEntry
-        try {
-          try {
-            entry = save()
-          } catch (err) {
-            if (!(err instanceof McpServerConfigError) || err.code !== 'conflict') throw err
-            const exists = (() => {
-              try {
-                saveMcpServer(name, input, { previousName: name, baseEntry, dryRun: true })
-                return true
-              } catch {
-                return false
-              }
-            })()
-            if (!exists) throw err
-            if (!replace.includes(name)) {
-              results.push({ name, kind: body.kind ?? 'stdio', status: 'exists', error: `An MCP server named "${name}" already exists`, placeholders: [] })
-              continue
-            }
-            status = 'replace'
-            entry = save(name)
-          }
-        } catch (err) {
-          invalid((err as Error).message, body.kind ?? 'stdio')
-          continue
-        }
-        if (!dryRun) written.push(body)
-        results.push({ name, kind: entry.kind, status, error: null, placeholders: mcpServerPlaceholders(entry) })
+      try {
+        importEntries(entries, replace, dryRun, results, written)
+      } finally {
+        for (const body of written) saveClientSecret(body.name, body)
+        if (written.length > 0) await connections().reload()
       }
-      for (const body of written) saveClientSecret(body.name, body)
-      if (written.length > 0) await connections().reload()
       return results
     },
 
-    async updateServer(previousName: string, body: McpServerBody): Promise<McpServerView> {
+    async updateServer(previousName: string, body: McpServerBody, credentials: Record<string, string | null> = {}): Promise<McpServerView> {
       const { name, oauthClientSecret: _secret, ...input } = body
       const previous = connections().getServers().find(entry => entry.name === previousName)
+      checkPlaceholderNames(saveMcpServer(name, input, { previousName, dryRun: true }), credentials)
       const entry = saveMcpServer(name, input, { previousName })
       renameMcpCredentialsEverywhere(previousName, name)
-      const previousUrl = previous?.kind === 'http' ? previous.url : null
-      if (previousUrl !== null && (entry.kind !== 'http' || entry.url !== previousUrl)) deleteMcpOAuthStateEverywhere(name)
-      if (previous && mcpCredentialMode(entry) === 'shared' && mcpCredentialMode(previous) !== 'shared') deleteMcpPersonalCredentialsEverywhere(name)
+      reconcileCredentials(name, previous, entry)
       saveClientSecret(name, body)
+      saveCredentials(name, credentials)
       await connections().reload()
       return toView(find(name))
     },
@@ -441,10 +491,7 @@ export function createMcpService(options: McpServiceOptions = {}) {
     },
 
     async setCredentials(name: string, values: Record<string, string | null>): Promise<McpServerView> {
-      const server = find(name)
-      const known = new Set(mcpServerPlaceholders(server))
-      const unknown = Object.keys(values).find(key => values[key] !== null && !known.has(key))
-      if (unknown) throw new McpServerConfigError(`Server "${name}" has no placeholder \${${unknown}}`, 'invalid')
+      checkPlaceholderNames(find(name), values)
       setMcpPlaceholderValues(name, values)
       await connections().reload()
       return toView(find(name))
@@ -470,7 +517,7 @@ export function createMcpService(options: McpServiceOptions = {}) {
     async userSignOut(user: UserScope, name: string): Promise<McpUserServerView> {
       findOwnSignInServer(name)
       const owner = mcpCallerFor(user)
-      deleteMcpOAuthState(name, mcpUserCredentialStoreOptions(user.paths))
+      await deleteMcpOAuthState(name, owner, mcpUserCredentialStoreOptions(user.paths))
       dropSessions(name, owner)
       await connections().reconnect(name, owner)
       return toUserView(findVisible(name), user)
@@ -494,6 +541,7 @@ export function createMcpService(options: McpServiceOptions = {}) {
 
     /** The browser redirect to Axiom's callback route; `pathAndQuery` is the request's original URL. */
     async handleCallback(pathAndQuery: string): Promise<void> {
+      pruneSignInSessions()
       const state = new URL(pathAndQuery, 'http://callback.invalid').searchParams.get('state')
       const session = [...signInSessions.values()].find(entry => entry.status === 'pending' && entry.authorization.state === state)
       if (!session) throw new McpSignInNotFoundError()
@@ -510,7 +558,7 @@ export function createMcpService(options: McpServiceOptions = {}) {
 
     async signOut(name: string): Promise<McpServerView> {
       findOAuthServer(name)
-      deleteMcpOAuthState(name)
+      await deleteMcpOAuthState(name, MCP_GLOBAL_OWNER)
       dropSessions(name, MCP_GLOBAL_OWNER)
       await connections().reconnect(name, MCP_GLOBAL_OWNER)
       return toView(find(name))

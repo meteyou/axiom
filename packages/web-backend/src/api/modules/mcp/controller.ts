@@ -1,7 +1,7 @@
 import type { Response } from 'express'
 import type { AuthenticatedRequest } from '../../../auth.js'
 import type { Request } from 'express'
-import { parseCredentialBody, parseMcpImportBody, parseEnabledBody, parseMcpServerBody, parseMcpTestBody, parseSignInCompleteBody } from './schema.js'
+import { parseCredentialBody, parseMcpImportBody, parseEnabledBody, parseMcpServerSaveBody, parseMcpTestBody, parseSignInCompleteBody } from './schema.js'
 import { resolveUserScope } from '@axiom/core'
 import type { Database, UserScope } from '@axiom/core'
 import { McpOwnCredentialRefusedError, McpServerConfigError, McpServerNotFoundError, McpSignInError, McpSignInNotFoundError } from './service.js'
@@ -149,13 +149,13 @@ export function createMcpController(service: McpService) {
     },
 
     async createServer(req: AuthenticatedRequest, res: Response): Promise<void> {
-      const parsed = parseMcpServerBody(req.body)
+      const parsed = parseMcpServerSaveBody(req.body)
       if (!parsed.ok) {
         res.status(400).json({ error: parsed.error })
         return
       }
       try {
-        res.status(201).json({ server: await service.createServer(parsed.value) })
+        res.status(201).json({ server: await service.createServer(parsed.value.server, parsed.value.credentials) })
       } catch (err) {
         handleError(res, err, 'Failed to create MCP server')
       }
@@ -190,13 +190,13 @@ export function createMcpController(service: McpService) {
     },
 
     async updateServer(req: AuthenticatedRequest, res: Response): Promise<void> {
-      const parsed = parseMcpServerBody(req.body)
+      const parsed = parseMcpServerSaveBody(req.body)
       if (!parsed.ok) {
         res.status(400).json({ error: parsed.error })
         return
       }
       try {
-        res.json({ server: await service.updateServer(String(req.params.name), parsed.value) })
+        res.json({ server: await service.updateServer(String(req.params.name), parsed.value.server, parsed.value.credentials) })
       } catch (err) {
         handleError(res, err, 'Failed to update MCP server')
       }

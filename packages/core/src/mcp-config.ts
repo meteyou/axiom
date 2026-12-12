@@ -5,6 +5,25 @@ import { getConfigDir } from './config.js'
 
 export const MCP_CONFIG_FILE = 'mcp-servers.json'
 
+// pi-mcp shortens tool names over 64 characters to their first 55 plus a hash. Scripts only
+// reach a server's tools when its `mcp__<name>__` prefix survives that cut: 5 + 48 + 2 = 55.
+const MCP_SERVER_NAME_MAX_LENGTH = 48
+
+export function mcpServerNameLengthError(name: string): string | undefined {
+  return name.length > MCP_SERVER_NAME_MAX_LENGTH
+    ? `Server name "${name}" is too long (at most ${MCP_SERVER_NAME_MAX_LENGTH} characters)`
+    : undefined
+}
+
+/** URLs as pi-mcp's OAuth provider stores them, so `https://a.example` and `https://a.example/` match. */
+export function canonicalMcpUrl(url: string): string {
+  try {
+    return String(new URL(url))
+  } catch {
+    return url
+  }
+}
+
 export const MCP_CREDENTIAL_MODES = ['shared', 'per_user', 'per_user_or_shared'] as const
 export type McpCredentialMode = typeof MCP_CREDENTIAL_MODES[number]
 
@@ -121,7 +140,8 @@ export function getMcpConfigPath(configDir = getConfigDir()): string {
 
 /**
  * Read the `mcpServers` file. Invalid entries are logged and skipped so one bad
- * entry never takes down the others; a missing file means no servers.
+ * entry never takes down the others; a missing file means no servers. An unreadable
+ * or malformed file throws, so callers keep the last valid configuration.
  */
 export function loadMcpServers(options: LoadMcpServersOptions = {}): McpServerEntry[] {
   const logger = options.logger ?? console
@@ -132,8 +152,7 @@ export function loadMcpServers(options: LoadMcpServersOptions = {}): McpServerEn
   try {
     raw = JSON.parse(fs.readFileSync(file, 'utf-8'))
   } catch (err) {
-    logger.warn(`[mcp] Could not read ${file}: ${err instanceof Error ? err.message : String(err)}`)
-    return []
+    throw new Error(`Could not read ${file}: ${err instanceof Error ? err.message : String(err)}`, { cause: err })
   }
   return parseMcpServers(raw, logger)
 }
@@ -152,6 +171,11 @@ export function parseMcpServers(raw: unknown, logger: Pick<typeof console, 'warn
     const result = validateMcpServerConfig(name, value)
     if (result.kind === 'invalid') {
       logger.warn(`[mcp] Skipping server "${name}": ${result.error}`)
+      continue
+    }
+    const lengthError = mcpServerNameLengthError(name)
+    if (lengthError) {
+      logger.warn(`[mcp] Skipping server "${name}": ${lengthError}`)
       continue
     }
     const namespace = name.replace(/-/g, '_')
@@ -289,6 +313,8 @@ export function saveMcpServer(
     dryRun?: boolean
   } = {},
 ): McpServerEntry {
+  const lengthError = mcpServerNameLengthError(name)
+  if (lengthError) throw new McpServerConfigError(lengthError, 'invalid')
   const content = readMcpConfigFile(options.configDir)
   const servers = { ...serversOf(content) }
   const previousName = options.previousName
