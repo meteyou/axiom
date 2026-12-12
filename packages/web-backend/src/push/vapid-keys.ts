@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import webpush from 'web-push'
+import { generateVAPIDKeys } from 'web-push'
 import { getConfigDir } from '@axiom/core'
 
 export interface VapidKeys {
@@ -44,7 +44,7 @@ function readStoredKeys(filePath: string): VapidKeys {
  * key file behind, which would invalidate every existing subscription.
  */
 function writeNewKeys(filePath: string): VapidKeys {
-  const generated = webpush.generateVAPIDKeys()
+  const generated = generateVAPIDKeys()
   fs.mkdirSync(path.dirname(filePath), { recursive: true })
   const tmpPath = `${filePath}.${process.pid}.tmp`
   fs.writeFileSync(tmpPath, JSON.stringify({

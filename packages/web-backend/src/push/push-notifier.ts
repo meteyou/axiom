@@ -1,4 +1,4 @@
-import webpush from 'web-push'
+import { sendNotification } from 'web-push'
 import type { RequestOptions, SendResult } from 'web-push'
 import {
   deletePushSubscriptionByEndpoint,
@@ -84,7 +84,7 @@ function isSubscriptionGone(statusCode: number | undefined): boolean {
 
 export function createPushNotifier(options: PushNotifierOptions): PushNotifier {
   const loadKeys = options.loadKeys ?? (() => loadOrCreateVapidKeys())
-  const send: SendPushFn = options.send ?? ((subscription, payload, requestOptions) => webpush.sendNotification(subscription, payload, requestOptions))
+  const send: SendPushFn = options.send ?? ((subscription, payload, requestOptions) => sendNotification(subscription, payload, requestOptions))
   const logger = options.logger ?? console
   let cachedKeys: VapidKeys | null = null
 
