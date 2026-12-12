@@ -15,7 +15,7 @@
     "@axiom/core": "*",
     "@nuxtjs/i18n": "^10.8.0",
     "@tailwindcss/vite": "^4.3.5",
-    "@vueuse/core": "^14.2.1",
+    "@vueuse/core": "^15.1.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "lucide-vue-next": "^1.0.0",
