@@ -3,14 +3,14 @@
 </template>
 
 <script setup lang="ts">
-import { useNow } from '@vueuse/core'
+import { useIntervalFn, useNow } from '@vueuse/core'
 import { formatDurationSeconds, parseBackendTimestamp } from '~/utils/datetime'
 
 const props = defineProps<{
   since?: string
 }>()
 
-const now = useNow({ interval: 1000 })
+const now = useNow({ scheduler: cb => useIntervalFn(cb, 1000) })
 
 const label = computed(() => {
   const startedAt = parseBackendTimestamp(props.since)?.getTime() ?? now.value.getTime()
