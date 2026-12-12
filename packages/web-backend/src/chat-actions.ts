@@ -72,7 +72,6 @@ export class ChatActionRegistry {
 
   constructor(private deps: ChatActionRegistryDeps) {}
 
-  // Used by email-approval-chat.ts; Fallow does not resolve the call site.
   registerHandler(kind: string, handler: ChatActionHandler): () => void {
     this.handlers.set(kind, handler)
     return () => {
@@ -80,7 +79,6 @@ export class ChatActionRegistry {
     }
   }
 
-  // Used by email-approval-chat.ts; Fallow does not resolve the call site.
   publish(payload: Omit<ChatActionMessage, 'messageId' | 'resolution'>): ChatActionMessage {
     const message: ChatActionMessage = { messageId: `cam-${++this.counter}`, ...payload }
     this.messages.set(message.messageId, message)
@@ -96,7 +94,6 @@ export class ChatActionRegistry {
    * from persisted data after a page reload. Resolutions are broadcast the
    * usual way.
    */
-  // Used by turn-retry-chat.ts; Fallow does not resolve the call site.
   attach(message: ChatActionMessage): ChatActionMessage {
     this.messages.set(message.messageId, message)
     this.prune()
