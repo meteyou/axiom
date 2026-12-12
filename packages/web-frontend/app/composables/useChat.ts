@@ -1,6 +1,7 @@
 import type { ContextCompactionInfo } from '@axiom/core/contracts'
 import { ApiError } from './useApi'
 import { closeChatNotifications } from '../utils/pushSupport'
+import type { CodemodeNestedCall } from '../utils/codemodeDisplay'
 
 export interface ToolCallData {
   toolName: string
@@ -209,15 +210,6 @@ export interface ChatMessage {
    * `content` can be filled in in place.
    */
   endedSessionId?: string
-}
-
-export interface CodemodeNestedCall {
-  id: string
-  name: string
-  status: 'running' | 'ok' | 'error' | 'cancelled'
-  args?: unknown
-  durationMs?: number
-  errorPreview?: string
 }
 
 interface WsMessage {
