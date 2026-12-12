@@ -97,7 +97,7 @@ The same checks run in CI on every PR (`.github/workflows/ci-guardrails.yml`).
 
 ### Prerequisites
 
-- Node.js 22+
+- Node.js 26+
 - npm
 
 ### Setup
