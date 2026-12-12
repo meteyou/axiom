@@ -24,7 +24,7 @@
     "@earendil-works/pi-ai": "1.10.0",
     "@earendil-works/pi-codemode": "1.10.0",
     "adm-zip": "^0.6.1",
-    "better-sqlite3": "^11.0.0",
+    "better-sqlite3": "^13.2.0",
     "imapflow": "^2.12.2",
     "js-yaml": "^5.6.0",
     "mailparser": "^3.15.4",
@@ -33,7 +33,7 @@
     "typebox": "1.4.9"
   },
   "devDependencies": {
-    "@types/better-sqlite3": "^7.6.0",
+    "@types/better-sqlite3": "^9.6.0",
     "@types/mailparser": "^3.9.0"
   }
 }
