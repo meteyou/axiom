@@ -39,7 +39,7 @@ function realPathOfExisting(target: string): string {
   try {
     return fs.realpathSync(target)
   } catch (err) {
-    if (isMissing(err)) throw new Error(`${target} is a symlink to a missing target`)
+    if (isMissing(err)) throw new Error(`${target} is a symlink to a missing target`, { cause: err })
     throw err
   }
 }

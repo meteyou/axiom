@@ -29,7 +29,7 @@ function readStoredKeys(filePath: string): VapidKeys {
   try {
     parsed = JSON.parse(fs.readFileSync(filePath, 'utf-8')) as StoredVapidFile
   } catch (err) {
-    throw new Error(`Cannot read VAPID keys from ${filePath}: ${(err as Error).message}`)
+    throw new Error(`Cannot read VAPID keys from ${filePath}: ${(err as Error).message}`, { cause: err })
   }
   const publicKey = optionalString(parsed.publicKey)
   const privateKey = optionalString(parsed.privateKey)

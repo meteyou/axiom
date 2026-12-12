@@ -43,7 +43,7 @@ function decryptLegacyKey(raw: string): string {
     // Plaintext Deepgram keys (40 hex chars) pass the isEncrypted() heuristic.
     if (PLAINTEXT_DEEPGRAM_KEY.test(raw)) return raw
     // Storing the ciphertext as the key would lose the original once the legacy settings are dropped.
-    throw new Error(`the legacy Deepgram API key cannot be decrypted (was ENCRYPTION_KEY changed?), keeping the legacy settings: ${(err as Error).message}`)
+    throw new Error(`the legacy Deepgram API key cannot be decrypted (was ENCRYPTION_KEY changed?), keeping the legacy settings: ${(err as Error).message}`, { cause: err })
   }
 }
 

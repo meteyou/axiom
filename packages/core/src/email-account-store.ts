@@ -144,7 +144,7 @@ function decryptPassword(value: string, context: string): string {
     // Returning an empty password here would surface as "authentication
     // failed" and send operators chasing the wrong problem — a broken
     // ENCRYPTION_KEY or a corrupted store must name itself.
-    throw new Error(`Failed to decrypt ${context}: ${(err as Error).message}`)
+    throw new Error(`Failed to decrypt ${context}: ${(err as Error).message}`, { cause: err })
   }
 }
 

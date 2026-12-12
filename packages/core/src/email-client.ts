@@ -344,7 +344,7 @@ async function withImap<T>(account: EmailClientAccount, fn: (client: ImapFlow) =
   try {
     await client.connect()
   } catch (err) {
-    throw new Error(describeConnectionError(err, 'IMAP'))
+    throw new Error(describeConnectionError(err, 'IMAP'), { cause: err })
   }
 
   try {
@@ -569,7 +569,7 @@ export function createEmailClient(): EmailClient {
           rejected: (info.rejected ?? []).map(entry => String(entry)),
         }
       } catch (err) {
-        throw new Error(describeConnectionError(err, 'SMTP'))
+        throw new Error(describeConnectionError(err, 'SMTP'), { cause: err })
       } finally {
         transport.close()
       }

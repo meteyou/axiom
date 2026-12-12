@@ -1947,9 +1947,9 @@ export class TelegramBot {
     } catch (err) {
       this.running = false
       if (err instanceof GrammyError) {
-        throw new Error(`Failed to start Telegram bot: ${err.description} (code ${err.error_code})`)
+        throw new Error(`Failed to start Telegram bot: ${err.description} (code ${err.error_code})`, { cause: err })
       }
-      throw new Error(`Failed to start Telegram bot: ${(err as Error).message}`)
+      throw new Error(`Failed to start Telegram bot: ${(err as Error).message}`, { cause: err })
     }
   }
 
