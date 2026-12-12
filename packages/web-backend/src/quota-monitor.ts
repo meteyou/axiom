@@ -62,7 +62,6 @@ export class QuotaMonitorService {
     }
   }
 
-  // Consumed via the http-boundary `getQuotaSnapshot` arrow wrapper, which Fallow cannot trace statically.
   getSnapshot(): Record<string, ProviderQuotaContract> {
     return Object.fromEntries(this.cache)
   }
@@ -71,8 +70,6 @@ export class QuotaMonitorService {
    * Force an immediate, on-demand usage fetch for a single provider, bypassing
    * the rate-limit backoff. Returns the resulting cached snapshot (or null if
    * the provider no longer exists / is not quota-capable).
-   *
-   * Consumed via the http-boundary `refreshQuota` arrow wrapper, which Fallow cannot trace statically.
    */
   async refreshProvider(providerId: string): Promise<ProviderQuotaContract | null> {
     const provider = this.loadQuotaProviders().find((p) => p.id === providerId)
