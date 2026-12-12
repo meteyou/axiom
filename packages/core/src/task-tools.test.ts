@@ -20,7 +20,7 @@ vi.mock('./provider-config.js', async (importOriginal) => {
 
 vi.mock('@earendil-works/pi-agent-core', () => {
   return {
-    Agent: vi.fn().mockImplementation((_options: unknown) => {
+    Agent: vi.fn().mockImplementation(function (_options: unknown) {
       const messages: unknown[] = []
       return {
         subscribe: vi.fn(() => () => {}),
@@ -263,7 +263,7 @@ describe('task_write create', () => {
 
       type Captured = { initialState: { systemPrompt: string } }
       const captured: { value: Captured | null } = { value: null }
-      MockAgent.mockImplementationOnce((agentOptions: unknown) => {
+      MockAgent.mockImplementationOnce(function (agentOptions: unknown) {
         captured.value = agentOptions as Captured
         const messages: unknown[] = []
         return {

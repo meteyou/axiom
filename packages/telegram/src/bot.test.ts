@@ -27,22 +27,24 @@ vi.mock('grammy', () => {
     sendAudio: vi.fn().mockResolvedValue({ message_id: 5 }),
   }
 
-  const MockBot = vi.fn().mockImplementation(() => ({
-    api: mockApi,
-    command: vi.fn((cmd: string, handler: Function) => {
-      commandHandlers.set(cmd, handler)
-    }),
-    on: vi.fn((filter: string, handler: Function) => {
-      handlers.set(filter, handler)
-    }),
-    catch: vi.fn(),
-    start: vi.fn(({ onStart }: { onStart?: () => void }) => {
-      onStart?.()
-    }),
-    stop: vi.fn(),
-    _handlers: handlers,
-    _commandHandlers: commandHandlers,
-  }))
+  const MockBot = vi.fn().mockImplementation(function () {
+    return {
+      api: mockApi,
+      command: vi.fn((cmd: string, handler: Function) => {
+        commandHandlers.set(cmd, handler)
+      }),
+      on: vi.fn((filter: string, handler: Function) => {
+        handlers.set(filter, handler)
+      }),
+      catch: vi.fn(),
+      start: vi.fn(({ onStart }: { onStart?: () => void }) => {
+        onStart?.()
+      }),
+      stop: vi.fn(),
+      _handlers: handlers,
+      _commandHandlers: commandHandlers,
+    }
+  })
 
   // Minimal InlineKeyboard stand-in: enough surface area for our picker
   // builder (text + row) and for the test to inspect the resulting layout
