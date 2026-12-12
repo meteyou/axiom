@@ -29,6 +29,7 @@
     "vue": "^3.5.47"
   },
   "devDependencies": {
+    "@nuxt/devtools": "^4.3.0",
     "@types/turndown": "^5.0.6",
     "typescript": "~6.0.3",
     "vue-tsc": "^3.4.1"
