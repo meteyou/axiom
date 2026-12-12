@@ -1,18 +1,16 @@
-export type McpServerState = 'connected' | 'connecting' | 'disconnected' | 'failed' | 'needs_credential' | 'needs_sign_in'
+type McpServerState = 'connected' | 'connecting' | 'disconnected' | 'failed' | 'needs_credential' | 'needs_sign_in'
 
 export type McpCredentialMode = 'shared' | 'per_user' | 'per_user_or_shared'
 
-// Used in the template of McpServerFormDialog.vue; Fallow does not resolve it.
-// fallow-ignore-next-line unused-export
 export const MCP_CREDENTIAL_MODES: readonly McpCredentialMode[] = ['shared', 'per_user', 'per_user_or_shared']
 
-export interface McpPlaceholderStatus {
+interface McpPlaceholderStatus {
   name: string
   configured: boolean
   maskedValue: string
 }
 
-export interface McpServerOAuth {
+interface McpServerOAuth {
   signedIn: boolean
   clientId: string | null
   scope: string | null
