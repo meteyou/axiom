@@ -1753,7 +1753,7 @@ describe('TaskRunner', () => {
 
     async function runAs(triggerType: 'user' | 'cronjob' | 'heartbeat', ownerUserId?: number) {
       let captured: { initialState: { tools: AgentTool[]; systemPrompt: string; model: unknown } } | null = null
-      vi.mocked(MockedAgent as unknown as ReturnType<typeof vi.fn>).mockImplementationOnce((options: unknown) => {
+      vi.mocked(MockedAgent as unknown as Mock).mockImplementationOnce(function (options: unknown) {
         captured = options as typeof captured
         return {
           subscribe: vi.fn(() => () => {}),
