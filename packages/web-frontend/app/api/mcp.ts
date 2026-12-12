@@ -114,10 +114,10 @@ export function useMcpApi() {
   const { apiFetch } = useApi()
 
   const listServers = () => apiFetch<{ servers: McpServer[] }>('/api/mcp/servers')
-  const createServer = (payload: McpServerPayload) =>
-    apiFetch<{ server: McpServer }>('/api/mcp/servers', { method: 'POST', body: JSON.stringify(payload) })
-  const updateServer = (name: string, payload: McpServerPayload) =>
-    apiFetch<{ server: McpServer }>(`/api/mcp/servers/${encodeURIComponent(name)}`, { method: 'PUT', body: JSON.stringify(payload) })
+  const createServer = (payload: McpServerPayload, credentials: McpCredentialValues = {}) =>
+    apiFetch<{ server: McpServer }>('/api/mcp/servers', { method: 'POST', body: JSON.stringify({ ...payload, credentials }) })
+  const updateServer = (name: string, payload: McpServerPayload, credentials: McpCredentialValues = {}) =>
+    apiFetch<{ server: McpServer }>(`/api/mcp/servers/${encodeURIComponent(name)}`, { method: 'PUT', body: JSON.stringify({ ...payload, credentials }) })
   const importServers = (snippet: string, options: { replace?: string[]; dryRun?: boolean } = {}) =>
     apiFetch<{ results: McpImportResult[] }>('/api/mcp/servers/import', { method: 'POST', body: JSON.stringify({ snippet, ...options }) })
   const testServer = (payload: McpServerPayload, credentials: McpCredentialValues, previousName?: string) =>
@@ -126,9 +126,6 @@ export function useMcpApi() {
     apiFetch<{ server: McpServer }>(`/api/mcp/servers/${encodeURIComponent(name)}/enabled`, { method: 'PUT', body: JSON.stringify({ enabled }) })
   const deleteServer = (name: string) =>
     apiFetch<{ success: boolean }>(`/api/mcp/servers/${encodeURIComponent(name)}`, { method: 'DELETE' })
-
-  const setCredentials = (name: string, values: McpCredentialValues) =>
-    apiFetch<{ server: McpServer }>(`/api/mcp/servers/${encodeURIComponent(name)}/credentials`, { method: 'PUT', body: JSON.stringify({ values }) })
 
   const startSignIn = (name: string) =>
     apiFetch<McpSignInStart>(`/api/mcp/servers/${encodeURIComponent(name)}/oauth/start`, { method: 'POST', body: '{}' })
@@ -160,5 +157,5 @@ export function useMcpApi() {
   const ownSignOut = (name: string) =>
     apiFetch<{ server: McpUserServer }>(`/api/mcp/me/servers/${encodeURIComponent(name)}/oauth`, { method: 'DELETE' })
 
-  return { listOwnServers, setOwnCredentials, clearOwnCredentials, startOwnSignIn, getOwnSignInStatus, completeOwnSignIn, ownSignOut, listServers, createServer, importServers, testServer, updateServer, setEnabled, deleteServer, setCredentials, startSignIn, getSignInStatus, completeSignIn, signOut }
+  return { listOwnServers, setOwnCredentials, clearOwnCredentials, startOwnSignIn, getOwnSignInStatus, completeOwnSignIn, ownSignOut, listServers, createServer, importServers, testServer, updateServer, setEnabled, deleteServer, startSignIn, getSignInStatus, completeSignIn, signOut }
 }

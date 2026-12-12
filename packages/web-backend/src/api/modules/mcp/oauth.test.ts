@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import fs from 'node:fs'
 import http from 'node:http'
 import os from 'node:os'
@@ -61,7 +61,8 @@ class FakeOAuthServer {
     const body = await readBody(req)
 
     if (url.pathname.startsWith('/.well-known/oauth-protected-resource')) {
-      return json(res, 200, { resource: `${this.base}/mcp`, authorization_servers: [this.base] })
+      const resourcePath = url.pathname.slice('/.well-known/oauth-protected-resource'.length) || '/'
+      return json(res, 200, { resource: `${this.base}${resourcePath}`, authorization_servers: [this.base] })
     }
     if (url.pathname === '/.well-known/oauth-authorization-server' || url.pathname === '/.well-known/openid-configuration') {
       return json(res, 200, {
@@ -346,6 +347,37 @@ describe('MCP OAuth sign-in for the instance', () => {
     expect(updated.body.server.oauth.signedIn).toBe(false)
     expect(JSON.parse(fs.readFileSync(credentialsFile(), 'utf-8')).servers.remote).toBeUndefined()
     await waitForState('remote', 'needs_sign_in')
+  })
+
+  it('completes a sign-in to a URL without a path', async () => {
+    expect((await call('POST', '/servers', { name: 'remote', url: fake.base })).status).toBe(201)
+    const started = await signInViaCallback()
+    const status = await call('GET', `/oauth/status/${started.loginId}`)
+    expect(status.body).toMatchObject({ status: 'completed', server: { oauth: { signedIn: true } } })
+  })
+
+  it('drops the tokens when an import replaces the server with another URL', async () => {
+    await addServer()
+    await signInViaCallback()
+    await waitForState('remote', 'connected')
+    const snippet = JSON.stringify({ mcpServers: { remote: { url: `${fake.base}/mcp?moved=1` } } })
+    const imported = await call('POST', '/servers/import', { snippet, replace: ['remote'] })
+    expect(imported.status).toBe(200)
+    expect(JSON.parse(fs.readFileSync(credentialsFile(), 'utf-8')).servers.remote).toBeUndefined()
+    await waitForState('remote', 'needs_sign_in')
+  })
+
+  it('expires a pending sign-in when its status is polled', async () => {
+    await addServer()
+    const started = await call('POST', '/servers/remote/oauth/start', {}, { origin: 'http://localhost:3000' })
+    expect((await call('GET', `/oauth/status/${started.body.loginId}`)).body).toMatchObject({ status: 'pending' })
+    const now = Date.now()
+    vi.spyOn(Date, 'now').mockReturnValue(now + 16 * 60_000)
+    try {
+      expect((await call('GET', `/oauth/status/${started.body.loginId}`)).status).toBe(404)
+    } finally {
+      vi.restoreAllMocks()
+    }
   })
 
   it('uses a pre-registered client instead of dynamic registration', async () => {

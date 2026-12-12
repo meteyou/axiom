@@ -43,6 +43,7 @@ Each server has one of three credential modes:
 - Admins see how many users have set their own credential for a server, never the values.
 - Changing a server's mode to `shared` removes the personal credentials and sign-ins of all users for it. Changing an HTTP server's URL removes all its OAuth sign-ins, shared and personal: tokens are never sent to a different URL. Deleting a server removes its shared and personal credentials. Deleting a user removes that user's personal credentials.
 - Credentials set or changed mid-session apply from the next script.
+- A personal credential that can no longer be decrypted (for example after `ENCRYPTION_KEY` changed) makes the server fail with an error for that user. Axiom does not fall back to the shared credential; set the personal one again.
 
 ### OAuth sign-in
 
@@ -62,7 +63,7 @@ How the browser returns to Axiom depends on how you reach it:
 - Shared connections of enabled servers are started in the background when Axiom starts. Any server is also started on first use.
 - Servers in a personal mode get one connection per user, with that user's credential. Shared servers use one connection for everyone.
 - A personal connection that has been idle for 10 minutes is closed and reopened on the next call.
-- When a server stops, Axiom reconnects on the next call. Short network errors are retried.
+- When a server stops or ends its session, Axiom reconnects on the next call. The call that failed is not repeated, since it may already have had an effect. Short network errors are retried.
 - Each request may take 60 seconds by default; the server form changes that per server.
 - Changes on the MCP servers page apply immediately, without a restart: adding a server starts it, editing restarts it, disabling stops it and removes its tools, deleting stops and removes it.
 - A server that fails to start is shown as **Failed** with the error. The agent gets an error naming the server if it calls one of its tools.
@@ -110,7 +111,7 @@ Servers are stored in `/data/config/mcp-servers.json` in the common `mcpServers`
 | `enabled` | `false` keeps the server configured but stopped. |
 | `description` | Shown to the agent in `<mcp_servers>`; cut at 250 characters. |
 
-Server names may contain letters, digits, `_` and `-`. Two names that differ only in `-` and `_` (such as `my-server` and `my_server`) are not allowed, because they would produce the same tool names. Values starting with `!` (command substitution in some clients) are not supported.
+Server names may contain letters, digits, `_` and `-`, up to 48 characters; longer names would cut the server name out of long tool names. Two names that differ only in `-` and `_` (such as `my-server` and `my_server`) are not allowed, because they would produce the same tool names. Values starting with `!` (command substitution in some clients) are not supported.
 
 Credentials live in `/data/config/mcp-credentials.json` (shared) and in each user's `mcp-credentials.json` (personal), see [File Paths](../reference/file-paths).
 

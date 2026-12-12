@@ -49,16 +49,21 @@ export function createMcpOAuthStore(
       }
       saveMcpOAuthStateJson(server.name, JSON.stringify(state), options)
     },
-    withRefreshLock: fn => withLock(`${server.name}\0${lockKey}`, fn),
+    withRefreshLock: fn => withLock(refreshLockKey(server.name, lockKey), fn),
   }
+}
+
+function refreshLockKey(server: string, lockKey: string): string {
+  return `${server}\0${lockKey}`
 }
 
 export function hasMcpOAuthTokens(server: { name: string; url: string }, options: McpCredentialStoreOptions = {}): boolean {
   return !!loadMcpOAuthState(server, options)?.tokens?.access_token
 }
 
-export function deleteMcpOAuthState(server: string, options: McpCredentialStoreOptions = {}): void {
-  saveMcpOAuthStateJson(server, null, options)
+/** Sign-out. Waits for a running token refresh first, which would otherwise save its tokens again afterwards. */
+export function deleteMcpOAuthState(server: string, lockKey: string, options: McpCredentialStoreOptions = {}): Promise<void> {
+  return withLock(refreshLockKey(server, lockKey), async () => saveMcpOAuthStateJson(server, null, options))
 }
 
 /** Client settings: a pre-registered client when configured, otherwise dynamic registration as "Axiom". */

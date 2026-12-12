@@ -25,7 +25,7 @@ Click a row to edit the server. The row menu also offers **Enable**/**Disable** 
 
 Click **Add server**, choose the **Transport** and fill in:
 
-- **Name** — letters, digits, `_` and `-`. It may not differ from an existing name only in `-` and `_`.
+- **Name** — letters, digits, `_` and `-`, at most 48 characters. It may not differ from an existing name only in `-` and `_`.
 - **Description for the agent** — optional, up to 250 characters. Shown in the agent's system prompt so it knows what the server is for; without one, the agent only sees the server name. Changes apply from the next session.
 - **Local (stdio)**:
   - **Command** — the program to start, for example `npx` or `uvx`. Required.
@@ -74,8 +74,10 @@ HTTP servers without an `Authorization` header show **Sign in**. The admin's sig
 2. If you reach Axiom over HTTPS or on `localhost`, the dialog completes on its own.
 3. Otherwise the new tab ends on an address that does not load (`http://127.0.0.1/callback?...`). Copy the full URL from its address bar, paste it into **Redirected URL** and click **Complete sign-in**.
 
+A sign-in has to be completed within 15 minutes; after that, start it again.
+
 **Sign in again** replaces the tokens, **Sign out** removes them.
 
 ## Importing servers
 
-**Import** accepts an `mcpServers` snippet copied from another MCP client (Claude Desktop, Cursor, …). **Preview** shows each entry as **New**, **Replace**, **Already exists** or **Invalid**, with the credential inputs it uses. To overwrite an existing server, tick **Replace the existing server** for it. Imported servers use the shared credential mode; set the values of their placeholders in the server form afterwards. Literal secrets in the snippet are kept as they are — replace them with `${NAME}` placeholders to store them encrypted.
+**Import** accepts an `mcpServers` snippet copied from another MCP client (Claude Desktop, Cursor, …). **Preview** shows each entry as **New**, **Replace**, **Already exists** or **Invalid**, with the credential inputs it uses. To overwrite an existing server, tick **Replace the existing server** for it. Imported servers use the shared credential mode; set the values of their placeholders in the server form afterwards. Replacing a server works like editing it: its users' personal credentials are removed when it was in a personal mode, and its OAuth sign-ins when the URL changes. Literal secrets in the snippet are kept as they are — replace them with `${NAME}` placeholders to store them encrypted.

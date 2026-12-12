@@ -258,6 +258,27 @@ describe('MCP routes', () => {
     }
   })
 
+  it('saves a server and its credentials in one request', async () => {
+    const created = await call('POST', '/servers', { name: 'one', command: 'fake', env: { KEY: '${KEY}' }, credentials: { KEY: 'k1' } })
+    expect(created.status).toBe(201)
+    expect(created.body.server?.placeholders).toEqual([expect.objectContaining({ name: 'KEY', configured: true })])
+    await waitForState('one', 'connected')
+
+    const updated = await call('PUT', '/servers/one', { name: 'one', command: 'fake', env: { OTHER: '${OTHER}' }, credentials: { OTHER: 'o1', KEY: null } })
+    expect(updated.status).toBe(200)
+    expect(updated.body.server?.placeholders).toEqual([expect.objectContaining({ name: 'OTHER', configured: true })])
+
+    const unknown = await call('POST', '/servers', { name: 'two', command: 'fake', credentials: { NOPE: 'x' } })
+    expect(unknown.status).toBe(400)
+    expect(JSON.parse(fs.readFileSync(configFile(), 'utf-8')).mcpServers.two).toBeUndefined()
+  })
+
+  it('rejects names too long for scripts to call their tools', async () => {
+    const res = await call('POST', '/servers', { name: 'n'.repeat(49), command: 'fake' })
+    expect(res.status).toBe(400)
+    expect(res.body.error).toMatch(/too long/)
+  })
+
   describe('import', () => {
     const snippet = JSON.stringify({
       mcpServers: {
@@ -305,6 +326,16 @@ describe('MCP routes', () => {
       const second = await call('POST', '/servers/import', { snippet, replace: ['files'] })
       expect((second.body.results as Record<string, unknown>[])[0]).toMatchObject({ name: 'files', status: 'replace' })
       expect(JSON.parse(fs.readFileSync(configFile(), 'utf-8')).mcpServers.files.command).toBe('fake')
+    })
+
+    it('fails the request when the config file cannot be read instead of marking entries invalid', async () => {
+      fs.mkdirSync(configFile(), { recursive: true })
+      try {
+        const res = await call('POST', '/servers/import', { snippet })
+        expect(res.status).toBe(500)
+      } finally {
+        fs.rmSync(configFile(), { recursive: true, force: true })
+      }
     })
   })
 
@@ -418,6 +449,15 @@ describe('MCP routes', () => {
       expect((await call('PUT', '/me/servers/nope/credentials', { values: {} }, userToken)).status).toBe(404)
       expect((await call('PUT', '/me/servers/personal/credentials', { values: { OTHER: 'x' } }, userToken)).status).toBe(400)
       expect(fs.existsSync(path.join(tempDataDir, 'users', 'user', 'mcp-credentials.json'))).toBe(false)
+    })
+
+    it('reports an HTTP server with a header credential and OAuth like the runtime resolves it', async () => {
+      await call('POST', '/servers', { name: 'keyed', url: 'https://example.com/mcp', headers: { 'X-API-Key': '${KEY}' }, credentialMode: 'per_user' })
+      const before = (await call('GET', '/me/servers', undefined, userToken)).body.servers!.find(s => s.name === 'keyed')!
+      expect(before).toMatchObject({ credentialSource: 'none', state: 'needs_credential' })
+      const set = await call('PUT', '/me/servers/keyed/credentials', { values: { KEY: 'user-key' } }, userToken)
+      expect(set.body.server).toMatchObject({ credentialSource: 'own', oauth: { signedIn: false } })
+      expect(set.body.server!.state).not.toBe('needs_sign_in')
     })
 
     it('keeps admin management closed to users', async () => {

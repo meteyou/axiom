@@ -15,8 +15,18 @@ const KEY_LENGTH = 32
  * every existing `secrets.json` / `providers.json` entry undecryptable.
  * This is a permanent historical identifier from before the Axiom rebrand.
  */
+let cachedKey: { source: string | undefined; key: Buffer } | null = null
+
+// scryptSync blocks the event loop for tens of milliseconds, so the derived key is cached per ENCRYPTION_KEY value.
 function getEncryptionKey(): Buffer {
   const envKey = process.env.ENCRYPTION_KEY
+  if (cachedKey && cachedKey.source === envKey) return cachedKey.key
+  const key = deriveEncryptionKey(envKey)
+  cachedKey = { source: envKey, key }
+  return key
+}
+
+function deriveEncryptionKey(envKey: string | undefined): Buffer {
   if (envKey) {
     // If provided key is hex-encoded 32 bytes
     if (envKey.length === 64) {

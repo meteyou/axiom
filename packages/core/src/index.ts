@@ -403,6 +403,8 @@ export {
   MCP_CREDENTIAL_MODES,
   saveMcpServer,
   setMcpServerEnabled,
+  canonicalMcpUrl,
+  mcpServerNameLengthError,
 } from './mcp-config.js'
 export type { McpCredentialMode, McpHttpServerEntry, McpHttpServerInput, McpOAuthClientConfig, McpServerEntry, McpServerInput, McpStdioServerEntry, McpStdioServerInput } from './mcp-config.js'
 export {
@@ -445,6 +447,7 @@ export {
   mcpCredentialStoreForOwner,
   mcpUserCredentialStoreOptions,
   MCP_SETTINGS_TAB_HINT,
+  McpCredentialUnreadableError,
 } from './mcp-credential-store.js'
 export type { McpCredentialStoreOptions } from './mcp-credential-store.js'
 export type { McpPlaceholderStatus, McpResolvedCredential } from './mcp-credential-store.js'

@@ -53,14 +53,10 @@ export function useMcpServers() {
     loading,
     error,
     fetchServers,
-    createServer: (payload: McpServerPayload, credentials: McpCredentialValues = {}) => run(async () => {
-      await mcpApi.createServer(payload)
-      if (Object.keys(credentials).length > 0) await mcpApi.setCredentials(payload.name, credentials)
-    }),
-    updateServer: (name: string, payload: McpServerPayload, credentials: McpCredentialValues = {}) => run(async () => {
-      await mcpApi.updateServer(name, payload)
-      if (Object.keys(credentials).length > 0) await mcpApi.setCredentials(payload.name, credentials)
-    }),
+    createServer: (payload: McpServerPayload, credentials: McpCredentialValues = {}) =>
+      run(() => mcpApi.createServer(payload, credentials)),
+    updateServer: (name: string, payload: McpServerPayload, credentials: McpCredentialValues = {}) =>
+      run(() => mcpApi.updateServer(name, payload, credentials)),
     setEnabled: (name: string, enabled: boolean) => run(() => mcpApi.setEnabled(name, enabled)),
     deleteServer: (name: string) => run(() => mcpApi.deleteServer(name)),
     signOut: (name: string) => run(() => mcpApi.signOut(name)),
