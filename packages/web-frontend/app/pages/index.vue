@@ -697,8 +697,9 @@
 </template>
 
 <script setup lang="ts">
-import type { ChatMessage, CodemodeNestedCall, ToolCallData } from '~/composables/useChat'
+import type { ChatMessage, ToolCallData } from '~/composables/useChat'
 import {
+  type CodemodeNestedCall,
   codemodeCallsToDisplay,
   codemodeOutputText,
   codemodeScriptCode,
