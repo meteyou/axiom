@@ -63,7 +63,6 @@ export class QuotaMonitorService {
   }
 
   // Consumed via the http-boundary `getQuotaSnapshot` arrow wrapper, which Fallow cannot trace statically.
-  // fallow-ignore-next-line unused-class-member
   getSnapshot(): Record<string, ProviderQuotaContract> {
     return Object.fromEntries(this.cache)
   }
@@ -75,7 +74,6 @@ export class QuotaMonitorService {
    *
    * Consumed via the http-boundary `refreshQuota` arrow wrapper, which Fallow cannot trace statically.
    */
-  // fallow-ignore-next-line unused-class-member
   async refreshProvider(providerId: string): Promise<ProviderQuotaContract | null> {
     const provider = this.loadQuotaProviders().find((p) => p.id === providerId)
     if (!provider) return null
