@@ -143,7 +143,6 @@ export class AgentCore {
    * Handles orphaned sessions from previous server runs.
    */
   // Called by the web backend after construction to recover orphaned sessions.
-  // fallow-ignore-next-line unused-class-member
   async init(): Promise<void> {
     await this.sessionManager.init()
   }
@@ -616,7 +615,6 @@ export class AgentCore {
    * Handle /new command: summarize current session and start fresh.
    */
   // Used by Telegram command handling for /new.
-  // fallow-ignore-next-line unused-class-member
   async handleNewCommand(userId: string): Promise<string | null> {
     const summary = await this.sessionManager.handleNewCommand(userId)
     return summary
@@ -740,7 +738,6 @@ Do NOT add this section if everything discussed was resolved or if there is noth
    * Set the callback for session end events.
    */
   // Used by backend runtime composition to stream session-end events to clients.
-  // fallow-ignore-next-line unused-class-member
   setOnSessionEnd(callback: (
     userId: string,
     sessionId: string,
@@ -801,7 +798,6 @@ Do NOT add this section if everything discussed was resolved or if there is noth
    * exists (first message since the server started).
    */
   // Called via the injected getAgentCore() accessor in routes/chat.ts and by channels.
-  // fallow-ignore-next-line unused-class-member
   getContextUsage(userId: string): ContextUsageInfo | null {
     return this.runtimes.get(userId)?.runtime.getContextUsage() ?? null
   }
@@ -827,7 +823,6 @@ Do NOT add this section if everything discussed was resolved or if there is noth
    * End all active sessions and emit session_end events.
    */
   // Used before provider swaps so existing sessions are summarized with the old context.
-  // fallow-ignore-next-line unused-class-member
   async endAllSessions(): Promise<void> {
     await this.sessionManager.endAllSessions('provider_change')
   }
@@ -837,7 +832,6 @@ Do NOT add this section if everything discussed was resolved or if there is noth
    * Accepts any string; invalid values are ignored by the runtime.
    */
   // Used by settings updates to apply reasoning changes without recreating the agent.
-  // fallow-ignore-next-line unused-class-member
   setThinkingLevel(level: string): void {
     if (!normalizeThinkingLevel(level)) return
     this.thinkingLevel = level

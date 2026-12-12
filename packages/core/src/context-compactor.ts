@@ -154,7 +154,6 @@ export class ContextCompactor {
   constructor(private readonly options: ContextCompactorOptions) {}
 
   // Called by createAxiomAgent, which only holds a type import of this class.
-  // fallow-ignore-next-line unused-class-member
   attach(agent: PiAgent): void {
     this.agent = agent
     agent.prepareNextTurnWithContext = (turn, signal) => this.prepareNextTurn(turn, signal)

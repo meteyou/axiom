@@ -2075,7 +2075,6 @@ export class TelegramBot {
   // Not mirrored to the web chat: every caller (reminders, task status
   // updates) already persists and broadcasts its own dedicated chat row, so
   // syncing here would duplicate the message as a plain assistant bubble.
-  // fallow-ignore-next-line unused-class-member
   async sendTaskNotification(chatId: string | number, html: string): Promise<boolean> {
     const parts = splitMessage(html)
 
@@ -2098,7 +2097,6 @@ export class TelegramBot {
   }
 
   // Public cross-workspace API used by web-backend; Fallow cannot see this in clean CI before workspace dist files exist.
-  // fallow-ignore-next-line unused-class-member
   getTelegramChatIdForUser(userId: number): string | null {
     if (!this.db) return null
 
@@ -2110,7 +2108,6 @@ export class TelegramBot {
   }
 
   // Public cross-workspace API used by web-backend; Fallow cannot see this in clean CI before workspace dist files exist.
-  // fallow-ignore-next-line unused-class-member
   async sendFormattedMessage(chatId: string | number, markdown: string): Promise<boolean> {
     const parts = splitMessage(markdown)
 
