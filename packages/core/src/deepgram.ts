@@ -132,7 +132,7 @@ export async function listDeepgramModels(
       },
     })
   } catch (err) {
-    throw new Error(`Deepgram models request failed: ${(err as Error).message}`)
+    throw new Error(`Deepgram models request failed: ${(err as Error).message}`, { cause: err })
   }
 
   if (!response.ok) {
@@ -143,7 +143,7 @@ export async function listDeepgramModels(
   try {
     data = await response.json()
   } catch (err) {
-    throw new Error(`Deepgram models: invalid JSON response: ${(err as Error).message}`)
+    throw new Error(`Deepgram models: invalid JSON response: ${(err as Error).message}`, { cause: err })
   }
 
   // Be lenient with the payload shape: pull `stt`/`tts` if they're arrays,
@@ -211,7 +211,7 @@ export async function transcribeDeepgram(
       body: buffer as unknown as ReadableStream<Uint8Array>,
     })
   } catch (err) {
-    throw new Error(`Deepgram STT request failed: ${(err as Error).message}`)
+    throw new Error(`Deepgram STT request failed: ${(err as Error).message}`, { cause: err })
   }
 
   if (!response.ok) {
@@ -222,7 +222,7 @@ export async function transcribeDeepgram(
   try {
     data = await response.json()
   } catch (err) {
-    throw new Error(`Deepgram STT: invalid JSON response: ${(err as Error).message}`)
+    throw new Error(`Deepgram STT: invalid JSON response: ${(err as Error).message}`, { cause: err })
   }
 
   const transcript = extractDeepgramTranscript(data)
@@ -299,7 +299,7 @@ export async function synthesizeDeepgram(
       body: JSON.stringify({ text: trimmed }),
     })
   } catch (err) {
-    throw new Error(`Deepgram TTS request failed: ${(err as Error).message}`)
+    throw new Error(`Deepgram TTS request failed: ${(err as Error).message}`, { cause: err })
   }
 
   if (!response.ok) {

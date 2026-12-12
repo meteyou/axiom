@@ -84,7 +84,7 @@ async function requestOk(label: string, ctx: VoiceRequestContext, url: string, i
   try {
     response = await fetchOf(ctx)(url, { ...init, signal: ctx.signal })
   } catch (err) {
-    throw new Error(`${label} request failed: ${(err as Error).message}`)
+    throw new Error(`${label} request failed: ${(err as Error).message}`, { cause: err })
   }
   if (!response.ok) {
     const body = (await response.text().catch(() => '')).trim().slice(0, 500)
