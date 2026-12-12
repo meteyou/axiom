@@ -1,4 +1,4 @@
-export type CronjobLastRunVariant = 'default' | 'success' | 'destructive' | 'warning' | 'muted'
+type CronjobLastRunVariant = 'default' | 'success' | 'destructive' | 'warning' | 'muted'
 
 export function cronjobLastRunVariant(status: string | null): CronjobLastRunVariant {
   switch (status) {

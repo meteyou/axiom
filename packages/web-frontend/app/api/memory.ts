@@ -45,7 +45,7 @@ interface MemoryFactsResponse {
   total: number
 }
 
-export interface MemoryFileReadStat {
+interface MemoryFileReadStat {
   path: string
   count: number
   lastReadAt: string

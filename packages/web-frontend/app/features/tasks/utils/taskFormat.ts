@@ -1,6 +1,6 @@
 import type { Task } from '~/api/tasks'
 
-export type TaskStatusVariant = 'default' | 'success' | 'destructive' | 'warning' | 'muted'
+type TaskStatusVariant = 'default' | 'success' | 'destructive' | 'warning' | 'muted'
 
 export function taskStatusVariant(status: string): TaskStatusVariant {
   switch (status) {

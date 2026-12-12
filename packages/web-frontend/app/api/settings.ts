@@ -15,7 +15,7 @@ interface TtsPreviewPayload {
   settings: Pick<TtsSettingsContract, 'model' | 'voice' | 'instructions' | 'responseFormat'>
 }
 
-export interface ChatModelRef {
+interface ChatModelRef {
   providerId: string
   modelId: string
 }

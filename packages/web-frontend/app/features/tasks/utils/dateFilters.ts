@@ -1,6 +1,6 @@
 const TASK_DEFAULT_DATE_RANGE_DAYS = 3
 
-export type DateBoundary = 'start' | 'end'
+type DateBoundary = 'start' | 'end'
 
 export function formatDateInputValue(date: Date): string {
   const year = date.getFullYear()

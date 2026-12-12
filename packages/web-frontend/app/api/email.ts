@@ -1,4 +1,4 @@
-export interface EmailAllowlist {
+interface EmailAllowlist {
   addresses: string[]
   domains: string[]
 }
@@ -111,7 +111,7 @@ export const EMAIL_SEND_LOG_STATUSES: EmailSendLogStatus[] = [
   'failed',
 ]
 
-export interface EmailSendLogAttachment {
+interface EmailSendLogAttachment {
   filename: string
   path?: string
   size: number
