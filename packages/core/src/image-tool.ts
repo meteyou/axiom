@@ -349,7 +349,7 @@ export function createGenerateImageTool(options: GenerateImageToolOptions = {}):
       if (!resolution.ok) return errorResult(resolution.error)
       const { provider, modelId } = resolution
 
-      let inputImages: ImageContent[] = []
+      let inputImages: ImageContent[]
       try {
         inputImages = loadInputImages(params.input_images ?? [], workspaceDir)
         const plan = planImageGeneration(provider, modelId, parameters, inputImages.length)
