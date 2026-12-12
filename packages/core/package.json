@@ -23,7 +23,7 @@
     "@earendil-works/pi-agent-core": "1.10.0",
     "@earendil-works/pi-ai": "1.10.0",
     "@earendil-works/pi-codemode": "1.10.0",
-    "adm-zip": "^0.5.16",
+    "adm-zip": "^0.6.1",
     "better-sqlite3": "^11.0.0",
     "imapflow": "^1.6.6",
     "js-yaml": "^5.6.0",
@@ -33,7 +33,6 @@
     "typebox": "1.4.9"
   },
   "devDependencies": {
-    "@types/adm-zip": "^0.5.8",
     "@types/better-sqlite3": "^7.6.0",
     "@types/mailparser": "^3.9.0",
     "@types/nodemailer": "^6.4.24"
