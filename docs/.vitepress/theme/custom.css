@@ -54,7 +54,7 @@
   margin-top: 0;
   border-top-left-radius: 0;
 }
-.vp-code-block-title + div[class*='language-'] > pre.vp-code {
+.vp-code-block-title + div[class*='language-'] > pre.shiki {
   border-top-left-radius: 0;
 }
 
