@@ -747,7 +747,6 @@ export class TurnRunner {
       )
     } catch (err) {
       console.error('[turn-runner] Failed to persist terminal error:', err)
-      messageId = null
     }
 
     console.error(
