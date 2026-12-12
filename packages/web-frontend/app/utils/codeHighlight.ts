@@ -1,14 +1,16 @@
-import { createHighlighter, type Highlighter } from 'shiki'
+import { createHighlighterCore, type HighlighterCore } from 'shiki/core'
+import { createJavaScriptRegexEngine } from 'shiki/engine/javascript'
 
 const LANG = 'javascript'
 const THEMES = { dark: 'github-dark', light: 'github-light' } as const
 
-let highlighterPromise: Promise<Highlighter> | null = null
+let highlighterPromise: Promise<HighlighterCore> | null = null
 
 function getHighlighter() {
-  highlighterPromise ??= createHighlighter({
-    themes: [THEMES.dark, THEMES.light],
-    langs: [LANG],
+  highlighterPromise ??= createHighlighterCore({
+    themes: [import('shiki/themes/github-dark.mjs'), import('shiki/themes/github-light.mjs')],
+    langs: [import('shiki/langs/javascript.mjs')],
+    engine: createJavaScriptRegexEngine(),
   })
   return highlighterPromise
 }
