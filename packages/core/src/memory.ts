@@ -936,6 +936,7 @@ export function assembleSystemPromptWithSections(options?: SystemPromptOptions):
   if (dailyContext) {
     addSection('recent_memory', `<recent_memory>
 These are summarized session notes from recent days. They are condensed — for full conversation details, use the chat_history_read tool.
+"Open Threads" are snapshots from the end of each session and may already be resolved. Verify them before reporting them as current status.
 
 ${dailyContext}
 </recent_memory>`)

@@ -105,6 +105,8 @@ A session is a continuous chunk of conversation. It ends when either `sessionTim
 
 A small LLM gets the transcript and writes a short activity-log entry, appended to `memory/daily/<date>.md`. This is what the [nightly consolidation](#memory-consolidation) later reads when it promotes durable content into `MEMORY.md`, user profiles, and the wiki.
 
+If something is still pending when the session ends, the entry closes with an `### Open Threads` list: requested work that is unfinished, background tasks without a confirmed result, decisions the user deferred, and unanswered user questions. Offers the user did not take up are left out. Open threads are end-of-session snapshots, so the agent is told to verify them before reporting them as current status.
+
 The summary provider defaults to the active chat provider; most setups override it with something cheap and fast under [Settings → Memory → Sessions](./../settings/memory#sessions).
 
 ### Fact extraction
