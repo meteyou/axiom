@@ -44,7 +44,7 @@ Clicking anywhere on a header row opens the [Edit dialog](#add-edit-dialog).
 | **Model**   | Indented model id; small badges for `Active` (green), `Fallback` (outline) and `Disabled` (outline). Both `Active` and `Fallback` can appear on the same row in theory, but the active model is never also the fallback. Models of a disabled provider and disabled models are shown dimmed and struck through. A **Window too small** badge (amber) marks models whose context window cannot hold the system prompt plus a [compaction](../concepts/compaction#window-too-small) summary and kept messages with enough headroom; the tooltip names the affected agent kind (main chat, background tasks). |
 | **Cost**    | `$<input>` / `$<output>` per million tokens. Shown as `—` when no cost is configured for that model. |
 | **Status**  | One of `Untested`, `Connected`, `Error` — see [Statuses](#statuses).                                 |
-| **⋮**       | Test Connection, Set Active, Set Fallback, Remove Fallback, **Edit Model**, Disable / Enable, Remove Model — context-aware (see [Per-model actions](#per-model-actions)). |
+| **⋮**       | Test Connection, Set Active, Set Fallback, Remove Fallback, **Edit Model**, **Duplicate**, Disable / Enable, Remove Model — context-aware (see [Per-model actions](#per-model-actions)). |
 
 ### Statuses
 
@@ -71,7 +71,7 @@ You set both from the row menu — see [Per-model actions](#per-model-actions). 
 
 ## Per-model actions
 
-The ⋮ menu on each model row carries up to seven items, shown only when relevant:
+The ⋮ menu on each model row carries up to eight items, shown only when relevant:
 
 | Item                  | When it appears                                                                  |
 |-----------------------|----------------------------------------------------------------------------------|
@@ -80,6 +80,7 @@ The ⋮ menu on each model row carries up to seven items, shown only when releva
 | **Set Fallback**      | When this model is neither active nor the current fallback, and neither it nor its provider is disabled. |
 | **Remove Fallback**   | Only on the current fallback model. Clears the fallback selection.                |
 | **Edit Model**        | Always. Opens the [Edit Model dialog](#edit-model-dialog) to change its description, limits, costs and capabilities. |
+| **Duplicate**         | Always. Creates another model with the same settings, see [Duplicating a model](#duplicating-a-model). |
 | **Disable** / **Enable** | Always (*Disable* is unavailable on the active model). See [Disabling providers and models](#disabling-providers-and-models). |
 | **Remove Model**      | Always (but disabled in two cases — see below).                                   |
 
@@ -383,6 +384,10 @@ Opened from a model sub-row's ⋮ menu → **Edit Model**. All settings are avai
 **Your values vs. catalog values.** A filled field is your own value and overrides the catalog. An empty field shows the catalog value (or Axiom's default) in grey and keeps following the catalog — including after [Refresh models](#refreshing-model-catalogs). Only the fields you change are stored. The ↺ button next to a field removes your value again; **Reset all** does this for every field except the description. Both take effect when you save.
 
 For subscription/OAuth providers, OpenCode Zen/Go and Radius, the API type and endpoint always come from the upstream catalog. Entries saved by older Axiom versions may contain a full copy of the catalog values, which were partly ignored for these providers and now take effect. They show up as your own values; use **Reset all** once to let them follow the catalog.
+
+### Duplicating a model
+
+**Duplicate** (in the model's ⋮ menu or in the Edit Model dialog) creates another model on the same provider with the same settings. Enter the new model id — it is sent to the API, so it has to be one the provider accepts, and each id can exist only once per provider. The display name is not copied. Limits, costs and capabilities are stored as own values of the new model, so they do not follow catalog updates.
 
 ## Image models
 

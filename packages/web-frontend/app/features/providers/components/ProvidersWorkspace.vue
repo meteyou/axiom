@@ -327,6 +327,10 @@
                           <AppIcon name="edit" class="h-4 w-4" />
                           {{ $t('providers.editModelMenu') }}
                         </DropdownMenuItem>
+                        <DropdownMenuItem @click="openEditModel(provider, modelId, 'duplicate')">
+                          <AppIcon name="copy" class="h-4 w-4" />
+                          {{ $t('providers.duplicateModelMenu') }}
+                        </DropdownMenuItem>
                         <DropdownMenuItem
                           :disabled="!isModelDisabled(provider, modelId) && isActiveModel(provider.id, modelId)"
                           @click="handleToggleModelDisabled(provider, modelId)"
@@ -612,13 +616,15 @@
     @cancel="removeImageModelTarget = null"
   />
 
-  <!-- Edit Model dialog -->
+  <!-- Edit / duplicate model dialog -->
   <EditModelDialog
     :open="showEditModel"
+    :mode="editModelMode"
     :provider="editModelTarget?.provider ?? null"
     :model-id="editModelTarget?.modelId ?? null"
     @close="closeEditModel"
     @saved="handleModelSaved"
+    @duplicate="editModelMode = 'duplicate'"
   />
 
   <!-- Delete confirmation dialog -->
@@ -724,6 +730,7 @@ const showAddModel = ref(false)
 const addModelTarget = ref<Provider | null>(null)
 
 const showEditModel = ref(false)
+const editModelMode = ref<'edit' | 'duplicate'>('edit')
 const editModelTarget = ref<{ provider: Provider; modelId: string } | null>(null)
 
 type ProviderModelRef = { provider: Provider; modelId: string }
@@ -1078,7 +1085,8 @@ function handleModelsAdded() {
   autoHideSuccess()
 }
 
-function openEditModel(provider: Provider, modelId: string) {
+function openEditModel(provider: Provider, modelId: string, mode: 'edit' | 'duplicate' = 'edit') {
+  editModelMode.value = mode
   editModelTarget.value = { provider, modelId }
   showEditModel.value = true
 }
@@ -1089,7 +1097,7 @@ function closeEditModel() {
 }
 
 function handleModelSaved() {
-  successMessage.value = t('providers.editModelSuccess')
+  successMessage.value = t(editModelMode.value === 'duplicate' ? 'providers.duplicateModelSuccess' : 'providers.editModelSuccess')
   autoHideSuccess()
 }
 

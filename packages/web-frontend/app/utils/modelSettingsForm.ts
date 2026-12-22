@@ -73,6 +73,17 @@ export function createModelSettingsForm(
   }
 }
 
+/** The new id may be unknown to every catalog, so the source's effective values become own values. */
+export function createDuplicateModelForm(
+  source: ModelSettingsForm,
+  defaults: ProviderModelDefaultsContract,
+): ModelSettingsForm {
+  const numbers = { ...source.numbers }
+  for (const field of LIMIT_FIELDS) numbers[field] ||= String(defaults[field])
+  for (const field of COST_FIELDS) numbers[field] ||= defaults.cost[field] > 0 ? String(defaults.cost[field]) : ''
+  return { ...source, name: '', numbers, thinkingRows: source.thinkingRows.map(row => ({ ...row })) }
+}
+
 export function invalidModelFields(form: ModelSettingsForm): Set<ModelNumberField> {
   const invalid = new Set<ModelNumberField>()
   for (const field of LIMIT_FIELDS) {
@@ -176,4 +187,19 @@ export function buildModelPatch(
     if (!stored || !thinkingMapsEqual(map, stored)) patch.thinkingLevelMap = map
   }
   return patch
+}
+
+/** Sends every field, so leftovers of a previously removed model with the same id cannot leak in. */
+export function buildDuplicateModelPatch(form: ModelSettingsForm): ProviderModelUpdatePayloadContract {
+  const number = (field: ModelNumberField) => numberValue(form, field) ?? null
+  return {
+    name: form.name.trim(),
+    description: form.description,
+    contextWindow: number('contextWindow'),
+    maxTokens: number('maxTokens'),
+    input: form.imageInput ? ['text', 'image'] : ['text'],
+    reasoning: form.reasoning,
+    thinkingLevelMap: form.reasoning ? normalizedThinkingMap(form) : null,
+    cost: { input: number('input'), output: number('output'), cacheRead: number('cacheRead'), cacheWrite: number('cacheWrite') },
+  }
 }

@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 import type { ProviderModelDefaultsContract } from '@axiom/core/contracts'
 import {
   applyImportedSpec,
+  buildDuplicateModelPatch,
   buildModelPatch,
+  createDuplicateModelForm,
   createModelSettingsForm,
   fallbackModelDefaults,
   invalidModelFields,
@@ -64,6 +66,23 @@ describe('buildModelPatch', () => {
     for (const field of ownModelFields(form, defaults)) resetModelField(form, field, defaults)
     expect(ownModelFields(form, defaults).size).toBe(0)
     expect(buildModelPatch(form, entry, defaults)).toEqual({ description: '', reasoning: null, input: null, thinkingLevelMap: null })
+  })
+})
+
+describe('duplicate', () => {
+  it('turns the effective values of the source into own values', () => {
+    const source = createModelSettingsForm({ id: 'c', name: 'Mine', description: 'Digest', cost: { input: 1 } }, defaults)
+    const form = createDuplicateModelForm(source, defaults)
+    expect(buildDuplicateModelPatch(form)).toEqual({
+      name: '',
+      description: 'Digest',
+      contextWindow: 1_000_000,
+      maxTokens: 64_000,
+      reasoning: true,
+      input: ['text', 'image'],
+      thinkingLevelMap: { off: null, xhigh: 'xhigh' },
+      cost: { input: 1, output: 10, cacheRead: 0.2, cacheWrite: null },
+    })
   })
 })
 

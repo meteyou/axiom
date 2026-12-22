@@ -74,12 +74,14 @@ import {
   Mail,
   Mic,
   Palette,
+  Copy,
   RotateCcw,
 } from 'lucide-vue-next'
 
 const iconMap = {
   activity: Activity,
   add: Plus,
+  copy: Copy,
   reset: RotateCcw,
   arrowLeft: ChevronLeft,
   arrowRight: ChevronRight,
