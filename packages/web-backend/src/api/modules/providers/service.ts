@@ -26,7 +26,7 @@ import {
   isDynamicCatalogProvider,
   isRadiusProviderType,
   refreshPiCatalogs,
-  supportsModelSpecOverrides,
+  isCatalogResolvedProvider,
   refreshRadiusCatalog,
   radiusCatalogToAvailableModels,
   getFallbackModelId,
@@ -323,7 +323,7 @@ export function createProvidersService(options: ProvidersRouterOptions = {}): Pr
    * model ids by design and are not checked.
    */
   function findMissingCatalogModels(provider: ProviderConfig): string[] {
-    if (supportsModelSpecOverrides(provider.providerType)) return []
+    if (!isCatalogResolvedProvider(provider.providerType)) return []
     const available = new Set(getAvailableModels(provider.providerType as ProviderType).map(m => m.id))
     return (provider.enabledModels ?? []).filter(id => !available.has(id))
   }

@@ -10,7 +10,7 @@ import {
   clearFallbackProvider,
   getAvailableModels,
   isDynamicCatalogProvider,
-  supportsModelSpecOverrides,
+  isCatalogResolvedProvider,
   buildModel,
   estimateCost,
   resolveModelTemperature,
@@ -335,12 +335,12 @@ describe('provider-config', () => {
     expect(model.contextWindow).toBeGreaterThan(128_000)
   })
 
-  it('supportsModelSpecOverrides is false for catalog-resolved providers', () => {
-    expect(supportsModelSpecOverrides('custom-openai-completions')).toBe(true)
-    expect(supportsModelSpecOverrides('openai')).toBe(true)
-    expect(supportsModelSpecOverrides('openai-codex')).toBe(false)
-    expect(supportsModelSpecOverrides('opencode-zen')).toBe(false)
-    expect(supportsModelSpecOverrides('radius')).toBe(false)
+  it('isCatalogResolvedProvider covers subscriptions, OpenCode and Radius', () => {
+    expect(isCatalogResolvedProvider('custom-openai-completions')).toBe(false)
+    expect(isCatalogResolvedProvider('openai')).toBe(false)
+    expect(isCatalogResolvedProvider('openai-codex')).toBe(true)
+    expect(isCatalogResolvedProvider('opencode-zen')).toBe(true)
+    expect(isCatalogResolvedProvider('radius')).toBe(true)
   })
 
   it('estimateCost calculates correctly', () => {

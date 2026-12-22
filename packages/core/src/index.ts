@@ -126,7 +126,7 @@ export {
   isProviderVoiceModelUsable,
   isVoiceOnlyProviderType,
   isDynamicCatalogProvider,
-  supportsModelSpecOverrides,
+  isCatalogResolvedProvider,
   isRadiusProviderType,
   addOAuthProvider,
   updateOAuthCredentials,

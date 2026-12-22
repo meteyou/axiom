@@ -1,4 +1,4 @@
-import { buildModel, getAvailableImageModels, getCompactionWarningScopes, getImageProviderCapabilities, getPiCatalogModels, getProviderDefaultModel, isQuotaProvider, loadCompactionSettings, maskProviderExtraFields, PROVIDER_TYPE_MODEL_OVERRIDES, PROVIDER_TYPE_PRESETS, supportsModelSpecOverrides, supportsVoiceModels } from '@axiom/core'
+import { buildModel, getAvailableImageModels, getCompactionWarningScopes, getImageProviderCapabilities, getPiCatalogModels, getProviderDefaultModel, isQuotaProvider, loadCompactionSettings, maskProviderExtraFields, PROVIDER_TYPE_MODEL_OVERRIDES, PROVIDER_TYPE_PRESETS, supportsVoiceModels } from '@axiom/core'
 import type {
   AverageImageCost,
   CompactionSettingsSource,
@@ -180,7 +180,6 @@ export function mapProvidersListResponse(
         return [key, {
           ...preset,
           hasKnownModels,
-          editableModelSpecs: supportsModelSpecOverrides(key),
           supportsImageModels: imageCapabilities !== null,
           ...(imageCapabilities && {
             imageBilling: imageCapabilities.billing,

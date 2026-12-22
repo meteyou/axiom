@@ -261,8 +261,6 @@ export interface ProviderTypePresetContract {
   dynamicCatalog?: boolean
   /** Provider-specific extra fields the UI should render generically. */
   extraFields?: ProviderExtraFieldDefContract[]
-  /** True when per-model capability overrides (limits, reasoning, input) take effect at runtime. */
-  editableModelSpecs?: boolean
   /** Generic preset for any endpoint speaking `apiType`; accepts pi-ai `compat` options. */
   custom?: boolean
   /** True when the provider can serve image generation models. */

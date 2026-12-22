@@ -621,14 +621,14 @@ export function createImageOnlyModelIdMatcher(providerType: ProviderType | strin
 }
 
 /**
- * Whether per-model spec overrides (limits, reasoning, input, thinking map)
- * reach the runtime model. Catalog-resolved and Radius models are built from
- * their upstream catalog in `buildModel()` and ignore these overrides.
+ * Whether models of this provider type take their wire details (API, base URL,
+ * headers) from an upstream catalog. Ids missing there fall back to a generic
+ * build that may not work.
  */
-export function supportsModelSpecOverrides(providerType: ProviderType | string): boolean {
+export function isCatalogResolvedProvider(providerType: ProviderType | string): boolean {
+  if (isRadiusProviderType(providerType)) return true
   const preset = PROVIDER_TYPE_PRESETS[providerType as ProviderType]
-  if (!preset || isRadiusProviderType(providerType)) return false
-  return !(preset.piAiProvider && (preset.authMethod === 'oauth' || preset.resolveModelsFromCatalog))
+  return Boolean(preset?.piAiProvider && (preset.authMethod === 'oauth' || preset.resolveModelsFromCatalog))
 }
 
 /**
