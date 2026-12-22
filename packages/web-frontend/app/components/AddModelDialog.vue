@@ -65,7 +65,7 @@
             >
               <input
                 type="checkbox"
-                :checked="selected.has(model.id)"
+                :checked="isAlreadyEnabled(model.id) || selected.has(model.id)"
                 :disabled="isAlreadyEnabled(model.id)"
                 class="h-4 w-4 rounded border-border text-primary focus:ring-primary"
                 @change="toggleSelected(model.id)"
@@ -80,9 +80,6 @@
               >
                 <span v-if="model.contextWindow">{{ $t('providers.addModelContext', { size: formatContextWindow(model.contextWindow) }) }}</span>
                 <span v-if="model.cost">${{ formatModelCost(model.cost.input) }} / ${{ formatModelCost(model.cost.output) }}</span>
-              </span>
-              <span v-if="isAlreadyEnabled(model.id)" class="text-[10px] text-muted-foreground shrink-0">
-                {{ $t('providers.addModelAlreadyEnabled') }}
               </span>
             </label>
           </template>

@@ -343,7 +343,6 @@
     "addModelSelected": "{count} ausgewählt",
     "addModelButton": "Hinzufügen",
     "addModelSuccess": "Modelle hinzugefügt",
-    "addModelAlreadyEnabled": "bereits aktiviert",
     "addModelConfigureButton": "Hinzufügen & konfigurieren",
     "duplicateModelMenu": "Duplizieren",
     "duplicateModelDialogTitle": "Modell duplizieren",

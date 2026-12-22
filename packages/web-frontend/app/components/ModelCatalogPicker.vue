@@ -55,7 +55,7 @@
       >
         <input
           type="checkbox"
-          :checked="selected.has(model.id)"
+          :checked="isEnabled(model.id) || selected.has(model.id)"
           :disabled="isEnabled(model.id)"
           class="h-4 w-4 rounded border-border text-primary focus:ring-primary"
           @change="toggle(model.id)"
@@ -66,11 +66,8 @@
             <slot name="subtitle" :model="model">{{ model.id }}</slot>
           </span>
         </span>
-        <span v-if="$slots.meta || isEnabled(model.id)" class="flex shrink-0 flex-col items-end gap-0.5">
+        <span v-if="$slots.meta" class="flex shrink-0 flex-col items-end gap-0.5">
           <slot name="meta" :model="model" />
-          <span v-if="isEnabled(model.id)" class="text-[10px] text-muted-foreground">
-            {{ $t('providers.addModelAlreadyEnabled') }}
-          </span>
         </span>
       </label>
 
@@ -109,7 +106,7 @@ import { getModelCatalogPickerView } from '~/utils/modelCatalogPicker'
 
 const props = withDefaults(defineProps<{
   models: T[]
-  /** Ids already configured on the provider; shown greyed out and not selectable. */
+  /** Ids already configured on the provider; shown ticked, greyed out and not selectable. */
   enabledIds: string[]
   loading?: boolean
   error?: string
