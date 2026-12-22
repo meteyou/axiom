@@ -79,7 +79,7 @@ The ⋮ menu on each model row carries up to seven items, shown only when releva
 | **Set Active**        | When this model is *not* already active and neither it nor its provider is disabled. Promotes it to the global active model.  |
 | **Set Fallback**      | When this model is neither active nor the current fallback, and neither it nor its provider is disabled. |
 | **Remove Fallback**   | Only on the current fallback model. Clears the fallback selection.                |
-| **Edit Model**        | Always. Opens the [Edit Model dialog](#edit-model-dialog) to set or clear a description and per-token costs. |
+| **Edit Model**        | Always. Opens the [Edit Model dialog](#edit-model-dialog) to change its description, limits, costs and capabilities. |
 | **Disable** / **Enable** | Always (*Disable* is unavailable on the active model). See [Disabling providers and models](#disabling-providers-and-models). |
 | **Remove Model**      | Always (but disabled in two cases — see below).                                   |
 
@@ -360,23 +360,29 @@ If the catalog fetch fails, an error message with a retry link is shown.
 
 ## Edit Model dialog
 
-Opened from a model sub-row's ⋮ menu → **Edit Model**. Sets per model:
+Opened from a model sub-row's ⋮ menu → **Edit Model**. All settings are available for every provider type and are grouped into three tabs. A dot on a tab means it contains your own values; a red dot marks invalid input.
 
-- **Description** — a free-form note describing what this model is suited for (e.g. *"Fast model for text processing like Twitter/Reddit Digest"*). The description is surfaced in the system prompt's [`<available_providers>` block](../concepts/system-prompt#available-providers-configured-llm-providers) and doubles as the opt-in gate for agent model routing: a model without a description (and that isn't the active or default task model) is hidden from the agent's routing list. Clear the field to remove a model from the routing list.
-- **Cost** — per-million-token input and output costs in USD. **Cache read** and **cache write** fields are always shown for providers whose models are built from Axiom's own configuration (see below); for other providers they appear only when the resolved cost already carries cache values, or for Anthropic providers. Enter `0` for a free model. Cache prices apply to the cache tokens the provider reports (e.g. OpenAI-style `cached_tokens`) and flow into the cost shown on the [Token Usage page](./token-usage).
-
-For providers whose models are built from Axiom's own configuration (API-key presets such as Custom, OpenRouter, DeepSeek, …) the dialog additionally offers:
+**General**
 
 - **Display name**.
-- **Token limits** — context window and max output tokens. Without a value Axiom assumes 128k context and 16,384 output tokens.
+- **Description** — a free-form note describing what this model is suited for (e.g. *"Fast model for text processing like Twitter/Reddit Digest"*). The description is surfaced in the system prompt's [`<available_providers>` block](../concepts/system-prompt#available-providers-configured-llm-providers) and doubles as the opt-in gate for agent model routing: a model without a description (and that isn't the active or default task model) is hidden from the agent's routing list. Clear the field to remove a model from the routing list.
+
+**Limits & cost**
+
+- **Token limits** — context window and max output tokens. For models no catalog knows, Axiom assumes 128k context and 16,384 output tokens.
+- **Cost** — per-million-token input, output, cache read and cache write costs in USD. Enter `0` for a free model. Cache prices apply to the cache tokens the provider reports (e.g. OpenAI-style `cached_tokens`) and flow into the cost shown on the [Token Usage page](./token-usage).
+
+**Capabilities**
+
 - **Image input** — whether the model accepts images.
 - **Reasoning / thinking** — must be on for the configured [thinking level](../settings/agent#thinking-level) to be sent to this model.
 - **Supported thinking levels** — per level (`minimal` … `max`), whether the model supports it and which value is sent to the API (empty = the level name). Unsupported levels are rounded to the nearest supported one. `xhigh` and `max` are only used when ticked. This mirrors pi's `thinkingLevelMap`.
-- **Import from pi config** — paste a pi `models.json` (a single model object, a provider, or the whole file); the entry matching the model id fills `name`, `contextWindow`, `maxTokens`, `input`, `reasoning`, `thinkingLevelMap` and `cost` (including `cacheRead` / `cacheWrite`). Review and save afterwards.
 
-Subscription/OAuth providers, OpenCode Zen/Go and Radius take these values from their upstream catalog, so the section is hidden for them.
+**Import from pi config** — paste a pi `models.json` (a single model object, a provider, or the whole file); the entry matching the model id fills `name`, `contextWindow`, `maxTokens`, `input`, `reasoning`, `thinkingLevelMap` and `cost` (including `cacheRead` / `cacheWrite`). Review and save afterwards.
 
-**Your values vs. catalog values.** A filled field is your own value and overrides the catalog. An empty field shows the current catalog value as placeholder and keeps following the catalog — including after [Refresh models](#refreshing-model-catalogs). Only the fields you change are stored; clearing a field removes your value again. **Reset to catalog values** (bottom left, shown when the model has own values) removes all own values except the description. Entries saved by older Axiom versions stored a full copy of the catalog values; reset them once to let them follow the catalog.
+**Your values vs. catalog values.** A filled field is your own value and overrides the catalog. An empty field shows the catalog value (or Axiom's default) in grey and keeps following the catalog — including after [Refresh models](#refreshing-model-catalogs). Only the fields you change are stored. The ↺ button next to a field removes your value again; **Reset all** does this for every field except the description. Both take effect when you save.
+
+For subscription/OAuth providers, OpenCode Zen/Go and Radius, the API type and endpoint always come from the upstream catalog. Entries saved by older Axiom versions may contain a full copy of the catalog values, which were partly ignored for these providers and now take effect. They show up as your own values; use **Reset all** once to let them follow the catalog.
 
 ## Image models
 
