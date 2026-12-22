@@ -344,6 +344,7 @@
     "addModelButton": "Add",
     "addModelSuccess": "Models added",
     "addModelAlreadyEnabled": "already enabled",
+    "addModelConfigureButton": "Add & configure",
     "duplicateModelMenu": "Duplicate",
     "duplicateModelDialogTitle": "Duplicate Model",
     "duplicateModelDialogDescription": "Creates another model on this provider with the same settings.",

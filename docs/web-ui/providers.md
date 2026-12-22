@@ -355,7 +355,7 @@ Opened from the provider header row's ⋮ menu → **Add Model**. Lets you enabl
 - **Metadata from `/models`** — when the endpoint reports it, the context window (`context_length` or `max_input_tokens`), max output tokens (`max_output_tokens`) and pricing (OpenRouter's `pricing`, including `input_cache_read` / `input_cache_write`) are stored with the model when you add it. Entries whose `mode` is not a chat mode (e.g. `embedding`, as reported by LiteLLM-style proxies) are hidden, as are entries that only output images (OpenRouter's `architecture.output_modalities`) — add those under [Image models](#image-models).
 - **Model list** — scrollable, multi-select. Models already enabled on this provider appear greyed out with an *"already enabled"* label. Tick the ones you want to add.
 - **Custom model fallback** — when your search text doesn't match any catalog entry, a button appears to add the typed id as a custom model (e.g. a manually published model not yet in pi-ai).
-- **Add** — merges the selected models into the provider's enabled list. The footer shows the number selected.
+- **Add** — merges the selected models into the provider's enabled list. The footer shows the number selected. When the selection contains one custom model id, the button reads **Add & configure** and opens the [Edit Model dialog](#edit-model-dialog) for it right after adding.
 
 If the catalog fetch fails, an error message with a retry link is shown.
 

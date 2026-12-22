@@ -1080,9 +1080,12 @@ function closeAddModel() {
   addModelTarget.value = null
 }
 
-function handleModelsAdded() {
+function handleModelsAdded(configureModelId: string | null) {
   successMessage.value = t('providers.addModelSuccess')
   autoHideSuccess()
+  if (!configureModelId) return
+  const provider = providers.value.find(p => p.id === addModelTarget.value?.id)
+  if (provider) openEditModel(provider, configureModelId)
 }
 
 function openEditModel(provider: Provider, modelId: string, mode: 'edit' | 'duplicate' = 'edit') {

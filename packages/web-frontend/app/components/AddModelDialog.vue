@@ -134,7 +134,7 @@
             v-if="saving"
             class="mr-1.5 h-3.5 w-3.5 animate-spin rounded-full border-2 border-primary-foreground/30 border-t-primary-foreground"
           />
-          {{ $t('providers.addModelButton') }}
+          {{ $t(configureModelId ? 'providers.addModelConfigureButton' : 'providers.addModelButton') }}
         </Button>
       </DialogFooter>
     </DialogContent>
@@ -155,7 +155,8 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   close: []
-  added: []
+  /** The id is set when the added model is unknown to the catalog and should be configured next. */
+  added: [configureModelId: string | null]
 }>()
 
 const { fetchModels, fetchLiveModels, updateProvider, presets } = useProviders()
@@ -195,6 +196,11 @@ const canAddCustom = computed(() => {
 const isDynamicCatalog = computed(() =>
   Boolean(props.provider && presets.value[props.provider.providerType]?.dynamicCatalog),
 )
+
+const configureModelId = computed(() => {
+  const unknown = Array.from(selected.value).filter(id => !catalog.value.some(model => model.id === id))
+  return unknown.length === 1 ? unknown[0]! : null
+})
 
 function isAlreadyEnabled(modelId: string): boolean {
   const enabled = props.provider?.enabledModels
@@ -256,7 +262,7 @@ async function handleAdd() {
     await persistLiveCatalogMetadata(props.provider, added)
     const result = await updateProvider(props.provider.id, payload)
     if (result) {
-      emit('added')
+      emit('added', configureModelId.value)
       emit('close')
     }
   } finally {

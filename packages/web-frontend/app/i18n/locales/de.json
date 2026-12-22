@@ -344,6 +344,7 @@
     "addModelButton": "Hinzufügen",
     "addModelSuccess": "Modelle hinzugefügt",
     "addModelAlreadyEnabled": "bereits aktiviert",
+    "addModelConfigureButton": "Hinzufügen & konfigurieren",
     "duplicateModelMenu": "Duplizieren",
     "duplicateModelDialogTitle": "Modell duplizieren",
     "duplicateModelDialogDescription": "Legt ein weiteres Modell mit denselben Einstellungen bei diesem Anbieter an.",
