@@ -329,8 +329,8 @@ describe('provider-config', () => {
       provider: 'openai',
       baseUrl: 'https://api.openai.com/v1',
       apiKey: 'sk-test',
-      enabledModels: ['gpt-5'],
-    }, 'gpt-5')
+      enabledModels: ['gpt-5.5'],
+    }, 'gpt-5.5')
     expect(model.reasoning).toBe(true)
     expect(model.contextWindow).toBeGreaterThan(128_000)
   })
