@@ -449,6 +449,23 @@ describe('image generation models', () => {
     expect(response.presets.anthropic).not.toHaveProperty('imageBilling')
   })
 
+  it('exposes model defaults without the own values the effective specs contain', () => {
+    const provider = addProvider({ name: 'OpenAI', providerType: 'openai', apiKey: 'sk', enabledModels: ['gpt-5.5', 'brand-new'] })
+    const list = () => {
+      const { masked, decrypted } = createProvidersService().listProviders()
+      return mapProvidersListResponse(masked, decrypted).providers.find(p => p.id === provider.id)!
+    }
+    const before = list().modelDefaults!['gpt-5.5']!
+    updateProviderModel(provider.id, 'gpt-5.5', { contextWindow: 1_000, cost: { input: 99 } })
+
+    const after = list()
+    expect(after.modelSpecs!['gpt-5.5']!.contextWindow).toBe(1_000)
+    expect(after.modelDefaults!['gpt-5.5']).toEqual(before)
+    expect(after.modelDefaults!['brand-new']).toMatchObject({
+      name: 'brand-new', contextWindow: 128_000, maxTokens: 16_384, reasoning: false, cost: { input: 0, output: 0 },
+    })
+  })
+
   it('exposes stored modalities, output prices and the average cost in the image model specs', () => {
     const provider = createOpenRouterProvider(['vendor/fresh-image', 'recraft/recraft-v4.1'])
     updateProviderModel(provider.id, 'vendor/fresh-image', { name: 'Fresh', input: ['text'], output: ['image', 'text'], cost: { output: 8.38 } })

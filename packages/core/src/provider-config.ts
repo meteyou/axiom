@@ -11,7 +11,7 @@ import { streamSimple } from './pi-models.js'
 import { getConfigDir, ensureConfigTemplates, loadConfig } from './config.js'
 import { encrypt, decrypt, isEncrypted, maskApiKey } from './encryption.js'
 import { RADIUS_BASE_URL, findRadiusCatalogModel, radiusCatalogToAvailableModels } from './radius-catalog.js'
-import { validateModelCompat } from './contracts/providers.js'
+import { FALLBACK_MODEL_LIMITS, validateModelCompat } from './contracts/providers.js'
 import { supportsVoiceModels } from './voice-capabilities.js'
 import type { VoiceModelKind } from './voice-capabilities.js'
 import type { CompatApiTypeContract } from './contracts/providers.js'
@@ -2213,8 +2213,8 @@ export function buildModel(provider: ProviderConfig, modelId?: string): Model<Ap
       cacheRead: modelConfig?.cost?.cacheRead ?? catalogModel?.cost.cacheRead ?? 0,
       cacheWrite: modelConfig?.cost?.cacheWrite ?? catalogModel?.cost.cacheWrite ?? 0,
     },
-    contextWindow: modelConfig?.contextWindow ?? catalogModel?.contextWindow ?? 128000,
-    maxTokens: modelConfig?.maxTokens ?? catalogModel?.maxTokens ?? 16384,
+    contextWindow: modelConfig?.contextWindow ?? catalogModel?.contextWindow ?? FALLBACK_MODEL_LIMITS.contextWindow,
+    maxTokens: modelConfig?.maxTokens ?? catalogModel?.maxTokens ?? FALLBACK_MODEL_LIMITS.maxTokens,
     ...(headers && { headers }),
     ...(provider.compat && { compat: provider.compat }),
   }

@@ -13,6 +13,7 @@ import type {
   ProviderActivationResponseContract,
   ProviderContract,
   ProviderFallbackResponseContract,
+  ProviderModelDefaultsContract,
   ProviderModelSpecContract,
   ProviderMutationResponseContract,
   ProvidersListResponseContract,
@@ -84,6 +85,25 @@ function resolveModelSpec(
   }
 }
 
+/** What the model would resolve to without the user's own values. */
+function resolveModelDefaults(provider: ProviderConfig, modelId: string): ProviderModelDefaultsContract | null {
+  try {
+    const model = buildModel({ ...provider, models: undefined }, modelId)
+    const { input, output, cacheRead, cacheWrite } = model.cost
+    return {
+      name: model.name,
+      contextWindow: model.contextWindow,
+      maxTokens: model.maxTokens,
+      reasoning: model.reasoning,
+      input: [...model.input],
+      ...(model.thinkingLevelMap && { thinkingLevelMap: { ...model.thinkingLevelMap } }),
+      cost: { input, output, cacheRead, cacheWrite },
+    }
+  } catch {
+    return null
+  }
+}
+
 export type ImageCostAverageLookup = (provider: string, model: string) => AverageImageCost | null
 
 function resolveImageModelSpecs(provider: ProviderConfig, averageCost?: ImageCostAverageLookup): Record<string, ImageModelSpecContract> {
@@ -115,6 +135,7 @@ export function mapProvidersListResponse(
     let cost: { input: number; output: number } | null = null
     const modelCosts: Record<string, { input: number; output: number; cacheRead?: number; cacheWrite?: number }> = {}
     const modelSpecs: Record<string, ProviderModelSpecContract> = {}
+    const modelDefaults: Record<string, ProviderModelDefaultsContract> = {}
 
     if (fullProvider) {
       cost = resolveModelCost(fullProvider, getProviderDefaultModel(fullProvider))
@@ -129,6 +150,10 @@ export function mapProvidersListResponse(
         if (modelSpec) {
           modelSpecs[modelId] = modelSpec
         }
+        const defaults = resolveModelDefaults(fullProvider, modelId)
+        if (defaults) {
+          modelDefaults[modelId] = defaults
+        }
       }
     }
 
@@ -138,6 +163,7 @@ export function mapProvidersListResponse(
       cost,
       modelCosts,
       modelSpecs,
+      modelDefaults,
       imageModelSpecs: fullProvider ? resolveImageModelSpecs(fullProvider, imageCostAverage) : {},
       supportsQuota: fullProvider ? isQuotaProvider(fullProvider) : false,
       quota: quotaSnapshot?.[provider.id] ?? null,

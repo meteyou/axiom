@@ -85,6 +85,8 @@ export interface ProviderContract {
   modelCosts?: Record<string, { input: number; output: number; cacheRead?: number; cacheWrite?: number }>
   /** Effective runtime specs per enabled model (overrides layered on catalog defaults). */
   modelSpecs?: Record<string, ProviderModelSpecContract>
+  /** Specs and costs per enabled model without the user's own values (catalog, else Axiom's defaults). */
+  modelDefaults?: Record<string, ProviderModelDefaultsContract>
   /** Catalog details per enabled image model. */
   imageModelSpecs?: Record<string, ImageModelSpecContract>
   /** Per-model user overrides (description, cost, limits). Not masked. */
@@ -146,6 +148,14 @@ export interface ProviderModelSpecContract {
    */
   compactionWarnings?: CompactionScopeContract[]
 }
+
+export interface ProviderModelDefaultsContract extends Omit<ProviderModelSpecContract, 'compactionWarnings'> {
+  /** USD per 1M tokens. */
+  cost: { input: number; output: number; cacheRead: number; cacheWrite: number }
+}
+
+/** Limits assumed for a model that neither the user nor a catalog describes. */
+export const FALLBACK_MODEL_LIMITS = { contextWindow: 128_000, maxTokens: 16_384 } as const
 
 export interface ImageModelSpecContract {
   /** Effective display name (user override → catalog → id). */
