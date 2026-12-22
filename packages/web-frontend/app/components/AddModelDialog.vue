@@ -202,6 +202,12 @@ const configureModelId = computed(() => {
   return unknown.length === 1 ? unknown[0]! : null
 })
 
+// Radius models resolve from a catalog the backend caches itself; storing a
+// copy would pin today's values.
+const hasCachedCatalog = computed(() =>
+  Boolean(props.provider && presets.value[props.provider.providerType]?.providerName === 'radius'),
+)
+
 function isAlreadyEnabled(modelId: string): boolean {
   const enabled = props.provider?.enabledModels
   return Boolean(enabled && enabled.includes(modelId))
@@ -237,7 +243,7 @@ async function loadCatalog() {
 // bundled pi-ai catalog, so their pricing/context window would otherwise be
 // unknown to buildModel(). Persist that metadata as per-model overrides.
 async function persistLiveCatalogMetadata(provider: Provider, modelIds: string[]) {
-  if (!isDynamicCatalog.value) return
+  if (!isDynamicCatalog.value || hasCachedCatalog.value) return
 
   const patches = catalog.value
     .filter(entry => modelIds.includes(entry.id))
