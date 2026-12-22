@@ -694,6 +694,10 @@ function findPiAiCatalogModel(providerType: ProviderType | undefined, modelId: s
   return getPiCatalogModels(preset.piAiProvider).find(m => m.id === modelId)
 }
 
+function definedFields<T extends object>(value: T | undefined): Partial<T> {
+  return Object.fromEntries(Object.entries(value ?? {}).filter(([, v]) => v !== undefined)) as Partial<T>
+}
+
 /**
  * Effective per-model overrides: the user's `provider.models[]` entry layered
  * field by field over the local `PROVIDER_TYPE_MODEL_OVERRIDES` entry. Entries
@@ -705,13 +709,26 @@ function resolveModelConfig(provider: Pick<ProviderConfig, 'providerType' | 'mod
   const override = findOverrideModel(provider.providerType, modelId)
   if (!entry) return override
   if (!override) return entry
-  const defined = <T extends object>(value: T | undefined): Partial<T> =>
-    Object.fromEntries(Object.entries(value ?? {}).filter(([, v]) => v !== undefined)) as Partial<T>
-  const cost = { ...defined(override.cost), ...defined(entry.cost) }
+  const cost = { ...definedFields(override.cost), ...definedFields(entry.cost) }
   return {
     ...override,
-    ...defined(entry),
+    ...definedFields(entry),
     ...(Object.keys(cost).length > 0 ? { cost } : {}),
+  }
+}
+
+/** Layer overrides over a catalog model; wire details (API, base URL, headers, compat) stay untouched. */
+function applyModelConfig(model: Model<Api>, config: ProviderModelConfig | undefined): Model<Api> {
+  if (!config) return model
+  return {
+    ...model,
+    name: config.name ?? model.name,
+    reasoning: config.reasoning ?? model.reasoning,
+    ...(config.thinkingLevelMap && { thinkingLevelMap: config.thinkingLevelMap }),
+    input: config.input?.length ? [...config.input] : model.input,
+    contextWindow: config.contextWindow ?? model.contextWindow,
+    maxTokens: config.maxTokens ?? model.maxTokens,
+    cost: { ...model.cost, ...definedFields(config.cost) },
   }
 }
 
@@ -2125,6 +2142,7 @@ function copilotBaseUrlFromToken(token: string): string | undefined {
 export function buildModel(provider: ProviderConfig, modelId?: string): Model<Api> {
   const id = modelId ?? getProviderDefaultModel(provider)
   const preset = PROVIDER_TYPE_PRESETS[provider.providerType]
+  const modelConfig = resolveModelConfig(provider, id)
 
   // Look up the model from pi-ai to get the correct per-model api type and
   // metadata. This path covers OAuth providers as well as api-key gateways
@@ -2144,10 +2162,7 @@ export function buildModel(provider: ProviderConfig, modelId?: string): Model<Ap
       }
 
       const catalogEntry = models.find(m => m.id === id)
-      const costOverride = provider.models?.find(m => m.id === id)?.cost
-      const piModel = catalogEntry && costOverride
-        ? { ...catalogEntry, cost: { ...catalogEntry.cost, ...Object.fromEntries(Object.entries(costOverride).filter(([, v]) => v !== undefined)) } }
-        : catalogEntry
+      const piModel = catalogEntry && applyModelConfig(catalogEntry, modelConfig)
       if (piModel) {
         // For Anthropic OAuth, inject the Claude Code CLI user-agent header
         if (provider.providerType === 'anthropic-oauth') {
@@ -2170,7 +2185,6 @@ export function buildModel(provider: ProviderConfig, modelId?: string): Model<Ap
   // independently: provider.models (user override) → local
   // PROVIDER_TYPE_MODEL_OVERRIDES → configured price table (cost only) →
   // pi catalog → defaults.
-  const modelConfig = resolveModelConfig(provider, id)
   const catalogModel = findPiAiCatalogModel(provider.providerType, id)
 
   if (isRadiusProviderType(provider.providerType)) {
@@ -2209,8 +2223,7 @@ export function buildModel(provider: ProviderConfig, modelId?: string): Model<Ap
 /**
  * Radius models are only known through the fetched gateway catalog, which
  * carries the wire-level details (thinking level map, max tokens, per-model
- * base URL) that the generic build cannot guess. User edits in
- * `provider.models` win for display name, context window and pricing.
+ * base URL) that the generic build cannot guess.
  */
 function buildRadiusModel(
   provider: ProviderConfig,
@@ -2219,9 +2232,9 @@ function buildRadiusModel(
 ): Model<Api> | undefined {
   const catalogModel = findRadiusCatalogModel(id)
   if (!catalogModel) return undefined
-  return {
+  return applyModelConfig({
     id,
-    name: modelConfig?.name ?? catalogModel.name,
+    name: catalogModel.name,
     api: 'pi-messages',
     provider: provider.provider,
     baseUrl: catalogModel.baseUrl,
@@ -2229,14 +2242,14 @@ function buildRadiusModel(
     ...(catalogModel.thinkingLevelMap && { thinkingLevelMap: catalogModel.thinkingLevelMap }),
     input: catalogModel.input,
     cost: {
-      input: modelConfig?.cost?.input ?? catalogModel.cost.input,
-      output: modelConfig?.cost?.output ?? catalogModel.cost.output,
-      cacheRead: modelConfig?.cost?.cacheRead ?? catalogModel.cost.cacheRead,
-      cacheWrite: modelConfig?.cost?.cacheWrite ?? catalogModel.cost.cacheWrite,
+      input: catalogModel.cost.input,
+      output: catalogModel.cost.output,
+      cacheRead: catalogModel.cost.cacheRead,
+      cacheWrite: catalogModel.cost.cacheWrite,
     },
-    contextWindow: modelConfig?.contextWindow ?? catalogModel.contextWindow,
+    contextWindow: catalogModel.contextWindow,
     maxTokens: catalogModel.maxTokens,
-  }
+  }, modelConfig)
 }
 
 /**

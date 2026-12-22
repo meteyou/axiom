@@ -193,6 +193,13 @@ describe('radius provider presets', () => {
     expect(getAvailableModels('radius-api-key').map(m => m.id)).toEqual(['glm-5.3', 'kimi-k3'])
   })
 
+  it('applies user limits and capabilities on top of the Radius catalog', () => {
+    const provider = addProvider({ name: 'Radius', providerType: 'radius-api-key', apiKey: 'k', enabledModels: ['kimi-k3'] })
+    const catalog = buildModel(provider, 'kimi-k3')
+    const models = [{ id: 'kimi-k3', maxTokens: 1_234, reasoning: false, input: ['text' as const] }]
+    expect(buildModel({ ...provider, models }, 'kimi-k3')).toEqual({ ...catalog, maxTokens: 1_234, reasoning: false, input: ['text'] })
+  })
+
   it('builds Radius models from the catalog with wire-level metadata', () => {
     const provider = addProvider({ name: 'Radius', providerType: 'radius-api-key', apiKey: 'k', enabledModels: ['kimi-k3'] })
     const model = buildModel(provider, 'kimi-k3')

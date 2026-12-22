@@ -1560,6 +1560,34 @@ describe('OpenCode Zen/Go catalog presets (sourced from pi-ai)', () => {
     expect(glm.api).toBe('openai-completions')
   })
 
+  it('applies all model overrides on top of the catalog and keeps the wire details', () => {
+    const provider = makeProvider('opencode-zen', 'claude-opus-4-5')
+    const catalog = buildModel(provider)
+    const model = buildModel({
+      ...provider,
+      models: [{
+        id: 'claude-opus-4-5',
+        name: 'Opus',
+        contextWindow: 100_000,
+        maxTokens: 5_000,
+        reasoning: false,
+        input: ['text'],
+        thinkingLevelMap: {},
+        cost: { input: 42 },
+      }],
+    })
+    expect(model).toEqual({
+      ...catalog,
+      name: 'Opus',
+      contextWindow: 100_000,
+      maxTokens: 5_000,
+      reasoning: false,
+      input: ['text'],
+      thinkingLevelMap: {},
+      cost: { ...catalog.cost, input: 42 },
+    })
+  })
+
   it('does not change api-key providers without resolveModelsFromCatalog (openai stays single-api)', () => {
     const provider = {
       id: 'test-id',
