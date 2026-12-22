@@ -694,7 +694,8 @@ If and only if there are genuinely unresolved items, append exactly the followin
 - <concrete open item>
 - <concrete open item>
 
-Open items are: explicitly mentioned but unfinished tasks, background tasks started without a confirmed result, decisions that were deferred, or questions that were not answered.
+Open items are: work the user explicitly requested that is still unfinished, background tasks started without a confirmed result, decisions the user deferred, or questions the user asked that were not answered.
+Not open items: offers or suggestions by the assistant that the user did not take up, and items that were resolved later in the same session.
 Do NOT add this section if everything discussed was resolved or if there is nothing left open. Never add an empty "### Open Threads" section.`,
         messages: [{
           role: 'user' as const,

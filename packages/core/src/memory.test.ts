@@ -450,6 +450,19 @@ describe('memory', () => {
       expect(prompt).toContain('</recent_memory>')
     })
 
+    it('marks open threads in recent memory as possibly stale snapshots', () => {
+      const dir = makeTmpDir()
+      ensureMemoryStructure(dir)
+
+      appendToDailyFile('\n## Session\n\nReviewed PR.\n\n### Open Threads\n- PR awaiting approval\n', undefined, dir)
+
+      const prompt = assembleSystemPrompt({ memoryDir: dir })
+      const recentMemory = prompt.slice(prompt.indexOf('<recent_memory>'), prompt.indexOf('</recent_memory>'))
+
+      expect(recentMemory).toContain('"Open Threads" are snapshots from the end of each session and may already be resolved')
+      expect(recentMemory).toContain('Verify them before reporting them as current status')
+    })
+
     it('excludes recent_memory block when no daily content', () => {
       const dir = makeTmpDir()
       ensureMemoryStructure(dir)

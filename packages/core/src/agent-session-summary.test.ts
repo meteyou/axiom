@@ -240,7 +240,10 @@ describe('generateSessionSummary — open threads prompt', () => {
     expect(callOptions.systemPrompt).toContain('Open Threads')
     expect(callOptions.systemPrompt).not.toContain('Offene Fäden')
     // The system prompt must explain what counts as open
-    expect(callOptions.systemPrompt).toContain('unfinished tasks')
+    expect(callOptions.systemPrompt).toContain('work the user explicitly requested that is still unfinished')
+    expect(callOptions.systemPrompt).toContain('questions the user asked that were not answered')
+    expect(callOptions.systemPrompt).toContain('offers or suggestions by the assistant that the user did not take up')
+    expect(callOptions.systemPrompt).toContain('resolved later in the same session')
     // The system prompt must prohibit empty sections
     expect(callOptions.systemPrompt).toContain('empty')
     // The system prompt must forbid leaking activity-log headings into the output
