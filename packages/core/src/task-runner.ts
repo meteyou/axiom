@@ -52,6 +52,9 @@ import { getBootstrapAdminId, isMultiUser, resolveUserScope } from './user-scope
 import type { UserScope } from './user-scope.js'
 
 const MAX_STATUS_UPDATE_INTERVAL_MINUTES = 120
+/** Restarts one piece of work survives, so a task that crashes the process cannot do so forever. */
+const MAX_TASK_RECOVERIES = 3
+const RESUMED_NAME_SUFFIX = ' (resumed)'
 
 export function parseTaskTimestampMs(value: string | null | undefined): number | null {
   if (!value) return null
@@ -237,6 +240,12 @@ interface PausedTask {
   toolCallCount: number
 }
 
+interface TaskRecoveryPlan {
+  provider: ProviderConfig
+  overrides: TaskOverrides
+  recoveryCount: number
+}
+
 /** Interval for cleaning up stale paused tasks (1 hour) */
 const CLEANUP_INTERVAL_MS = 60 * 60 * 1000
 /** Max time a task can remain paused before being cleaned up (24 hours) */
@@ -348,12 +357,16 @@ export class TaskRunner {
   private options: TaskRunnerOptions
   private cleanupTimer: ReturnType<typeof setInterval> | null = null
   private announcedCompactions = new Set<string>()
+  /** Captured before this process can start tasks of its own, which must never be mistaken for interrupted ones. */
+  private readonly interruptedTaskIds: string[]
 
   constructor(options: TaskRunnerOptions) {
     this.options = options
     this.db = options.db
     this.store = new TaskStore(options.db)
     this.journal = new TaskToolJournal(options.db)
+    this.interruptedTaskIds = [...this.store.list({ status: 'running' }), ...this.store.list({ status: 'paused' })]
+      .map(task => task.id)
 
     this.cleanupTimer = setInterval(() => {
       this.cleanupStalePausedTasks()
@@ -443,6 +456,7 @@ export class TaskRunner {
     const taskId = task.id
 
     try {
+      this.store.saveRunConfig(taskId, { providerId: provider.id, overrides: overrides ?? {} })
       const sessionId = this.ensureTaskSession(task, parentSessionId)
 
       // Pre-resolve once so broken credentials still fail before the task starts.
@@ -599,7 +613,7 @@ export class TaskRunner {
         toolCallTracker: new ToolCallTracker(),
         codemodeParentsWithNestedCalls: new Set(),
         statusUpdateTimer: null,
-        startedAtMs: Date.now(),
+        startedAtMs: taskStartedAtMs(task.startedAt),
       }
 
       this.runningTasks.set(taskId, runningTask)
@@ -618,7 +632,7 @@ export class TaskRunner {
       // Update task as started
       const now = new Date().toISOString().replace('T', ' ').slice(0, 19)
       this.store.update(taskId, {
-        startedAt: now,
+        startedAt: task.startedAt ?? now,
         provider: provider.name,
         model: getProviderDefaultModel(provider),
       })
@@ -1321,21 +1335,7 @@ Hint: Use /kill_task ${task.id} if the task needs to be cleaned up.
         return
       }
 
-      this.store.update(taskId, {
-        status: 'failed',
-        resultStatus: 'failed',
-        resultSummary: reason,
-        errorMessage: reason,
-        completedAt: now,
-      })
-
-      const task = this.store.getById(taskId)
-      if (task) {
-        const startedAt = taskStartedAtMs(task.startedAt)
-        const durationMinutes = Math.round((Date.now() - startedAt) / 60000)
-        const injection = formatTaskInjection(task, durationMinutes)
-        this.notifyTaskComplete(taskId, injection, 'failed', reason)
-      }
+      this.failInactiveTask(taskId, reason)
       return
     }
 
@@ -1364,6 +1364,21 @@ Hint: Use /kill_task ${task.id} if the task needs to be cleaned up.
       const injection = formatTaskInjection(task, durationMinutes)
       this.notifyTaskComplete(taskId, injection, "failed", reason)
     }
+  }
+
+  /** Fail and report a task that has no agent in memory. */
+  private failInactiveTask(taskId: string, reason: string): void {
+    const task = this.store.update(taskId, {
+      status: 'failed',
+      resultStatus: 'failed',
+      resultSummary: reason,
+      errorMessage: reason,
+      completedAt: new Date().toISOString().replace('T', ' ').slice(0, 19),
+    })
+    if (!task) return
+
+    const durationMinutes = Math.round((Date.now() - taskStartedAtMs(task.startedAt)) / 60000)
+    this.notifyTaskComplete(taskId, formatTaskInjection(task, durationMinutes), 'failed', reason)
   }
 
   /**
@@ -1402,18 +1417,8 @@ Hint: Use /kill_task ${task.id} if the task needs to be cleaned up.
       runningTask.timeoutTimer = null
     }
 
-    // Per-task limit takes precedence; fall back to the runner-wide default
-    // so internal callers (heartbeat, consolidation, cronjobs) that never set
-    // maxDurationMinutes still get a watchdog and cannot hang forever.
-    const maxMinutes = (task.maxDurationMinutes && task.maxDurationMinutes > 0)
-      ? task.maxDurationMinutes
-      : (this.options.defaultMaxDurationMinutes && this.options.defaultMaxDurationMinutes > 0
-          ? this.options.defaultMaxDurationMinutes
-          : 0)
-    if (maxMinutes <= 0) return
-
-    const startedAtMs = parseTaskTimestampMs(task.startedAt) ?? runningTask.startedAtMs
-    const deadline = startedAtMs + maxMinutes * 60 * 1000
+    const deadline = this.maxDurationDeadlineMs(task, runningTask.startedAtMs)
+    if (deadline === null) return
     const remaining = deadline - Date.now()
 
     if (remaining <= 0) {
@@ -1425,6 +1430,22 @@ Hint: Use /kill_task ${task.id} if the task needs to be cleaned up.
     runningTask.timeoutTimer = setTimeout(() => {
       this.abortTask(runningTask.taskId, 'Max duration exceeded')
     }, remaining)
+  }
+
+  private maxDurationDeadlineMs(
+    task: { maxDurationMinutes: number | null; startedAt: string | null },
+    fallbackStartMs: number,
+  ): number | null {
+    // Per-task limit takes precedence; fall back to the runner-wide default
+    // so internal callers (heartbeat, consolidation, cronjobs) that never set
+    // maxDurationMinutes still get a watchdog and cannot hang forever.
+    const maxMinutes = (task.maxDurationMinutes && task.maxDurationMinutes > 0)
+      ? task.maxDurationMinutes
+      : (this.options.defaultMaxDurationMinutes && this.options.defaultMaxDurationMinutes > 0
+          ? this.options.defaultMaxDurationMinutes
+          : 0)
+    if (maxMinutes <= 0) return null
+    return (parseTaskTimestampMs(task.startedAt) ?? fallbackStartMs) + maxMinutes * 60 * 1000
   }
 
   /**
@@ -1805,78 +1826,134 @@ Hint: Use /kill_task ${task.id} if the task needs to be cleaned up.
   }
 
   /**
-   * Recover tasks after server restart.
-   * - `running` tasks: re-start with original prompt + progress summary
-   * - `paused` tasks: mark as failed with "server restart" reason
+   * Handle the tasks a previous process left unfinished. Runs at most once per process.
+   * - `running` tasks: resumed as a new task when `planRecovery` allows it, failed otherwise
+   * - `paused` tasks: marked as failed with "server restart" reason
    */
   async recoverTasks(
-    getProvider: (name: string) => ProviderConfig | null,
-    defaultProvider: ProviderConfig,
+    getProvider: (id: string) => ProviderConfig | null,
   ): Promise<{ resumed: number; failed: number }> {
     let resumed = 0
     let failed = 0
 
-    // Handle paused tasks — mark as failed
-    const pausedTasks = this.store.list({ status: 'paused' })
-    for (const task of pausedTasks) {
-      const now = new Date().toISOString().replace('T', ' ').slice(0, 19)
-      this.store.update(task.id, {
-        status: 'failed',
-        resultStatus: 'failed',
-        resultSummary: 'server restart — please re-ask your question',
-        errorMessage: 'server restart',
-        completedAt: now,
-      })
-      failed++
-    }
-
-    const runningTasks = this.store.list({ status: 'running' })
-    for (const task of runningTasks) {
-      const provider = (task.provider ? getProvider(task.provider) : null) ?? defaultProvider
-
-      const resumedTask = this.store.create({
-        name: `${task.name} (resumed)`,
-        prompt: `${task.prompt}${this.buildRecoveryNote(task)}`,
-        triggerType: task.triggerType,
-        triggerSourceId: task.triggerSourceId ?? undefined,
-        provider: task.provider ?? undefined,
-        model: task.model ?? undefined,
-        isDefaultModel: task.isDefaultModel ?? undefined,
-        thinkingLevel: task.thinkingLevel,
-        maxDurationMinutes: task.maxDurationMinutes ?? undefined,
-        sessionId: task.sessionId ?? undefined,
-        ownerUserId: task.ownerUserId ?? undefined,
-      })
-
-      // Mark the old task as failed
-      const now = new Date().toISOString().replace('T', ' ').slice(0, 19)
-      this.store.update(task.id, {
-        status: 'failed',
-        resultStatus: 'failed',
-        resultSummary: `server restart — task being resumed as ${resumedTask.id}`,
-        errorMessage: 'server restart',
-        completedAt: now,
-      })
-
-      try {
-        await this.startTask(resumedTask, provider)
-        resumed++
-      } catch {
-        // If we can't start the resumed task, mark it as failed too
-        this.store.update(resumedTask.id, {
+    for (const id of this.interruptedTaskIds.splice(0)) {
+      // Read late: a task may have been killed while an earlier one was starting.
+      const task = this.store.getById(id)
+      if (task?.status === 'paused') {
+        const now = new Date().toISOString().replace('T', ' ').slice(0, 19)
+        this.store.update(task.id, {
           status: 'failed',
           resultStatus: 'failed',
-          resultSummary: 'Failed to resume after server restart',
-          errorMessage: 'Failed to resume after server restart',
+          resultSummary: 'server restart — please re-ask your question',
+          errorMessage: 'server restart',
           completedAt: now,
         })
         failed++
+      } else if (task?.status === 'running') {
+        try {
+          if (await this.recoverRunningTask(task, getProvider)) resumed++
+          else failed++
+        } catch (err) {
+          console.error(`[task-runner] Recovery of task ${task.id} failed:`, err)
+          failed++
+        }
       }
     }
 
     this.pruneToolJournal()
 
     return { resumed, failed }
+  }
+
+  /** Returns whether the task continues; otherwise it has been failed and reported. */
+  private async recoverRunningTask(
+    task: Task,
+    getProvider: (id: string) => ProviderConfig | null,
+  ): Promise<boolean> {
+    const plan = this.planRecovery(task, getProvider)
+    if ('refusal' in plan) {
+      this.failInactiveTask(task.id, `Interrupted by a server restart and not resumed: ${plan.refusal}`)
+      return false
+    }
+
+    const { provider, overrides } = plan
+    const recoveryNote = this.buildRecoveryNote(task)
+    // A custom system prompt replaces the one that carries the task prompt, and the note with it.
+    if (overrides.systemPromptOverride) overrides.systemPromptOverride += recoveryNote
+
+    const resumedTask = this.replaceWithResumedTask(task, plan, recoveryNote)
+    try {
+      await this.startTask(resumedTask, provider, overrides)
+      return true
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err)
+      this.failInactiveTask(resumedTask.id, `Failed to resume after server restart: ${reason}`)
+      return false
+    }
+  }
+
+  /** Decides whether an interrupted task may continue. Refuses whenever its original restrictions cannot be reproduced. */
+  private planRecovery(
+    task: Task,
+    getProvider: (id: string) => ProviderConfig | null,
+  ): TaskRecoveryPlan | { refusal: string } {
+    if (task.triggerType !== 'user' && task.triggerType !== 'agent') {
+      return { refusal: `${task.triggerType} runs are not continued after a restart.` }
+    }
+
+    const { runConfig, recoveryCount } = this.store.getRecoveryState(task.id)
+    if (!runConfig) {
+      return { refusal: 'its original tool restrictions are unknown.' }
+    }
+    if (recoveryCount >= MAX_TASK_RECOVERIES) {
+      return { refusal: `it was already resumed ${recoveryCount} times.` }
+    }
+
+    const deadline = this.maxDurationDeadlineMs(task, Date.now())
+    if (deadline !== null && deadline <= Date.now()) {
+      return { refusal: 'its maximum duration has passed.' }
+    }
+
+    const provider = getProvider(runConfig.providerId)
+    if (!provider || !task.model || !isProviderModelUsable(provider, task.model)) {
+      return { refusal: `its model "${task.model}" (provider "${task.provider}") is no longer available.` }
+    }
+
+    return {
+      provider: { ...provider, enabledModels: [task.model] },
+      overrides: { ...runConfig.overrides },
+      recoveryCount: recoveryCount + 1,
+    }
+  }
+
+  /** Atomic, so a crash in between cannot leave both rows running and resume the work twice. */
+  private replaceWithResumedTask(task: Task, plan: TaskRecoveryPlan, recoveryNote: string): Task {
+    return this.db.transaction(() => {
+      const created = this.store.create({
+        name: task.name.endsWith(RESUMED_NAME_SUFFIX) ? task.name : `${task.name}${RESUMED_NAME_SUFFIX}`,
+        prompt: `${task.prompt}${recoveryNote}`,
+        triggerType: task.triggerType,
+        triggerSourceId: task.triggerSourceId ?? undefined,
+        provider: task.provider ?? undefined,
+        model: task.model ?? undefined,
+        isDefaultModel: task.isDefaultModel ?? undefined,
+        thinkingLevel: task.thinkingLevel ?? task.effectiveThinkingLevel,
+        maxDurationMinutes: task.maxDurationMinutes ?? undefined,
+        sessionId: task.sessionId ?? undefined,
+        ownerUserId: task.ownerUserId ?? undefined,
+        recoveryCount: plan.recoveryCount,
+      })
+      this.store.saveRunConfig(created.id, { providerId: plan.provider.id, overrides: plan.overrides })
+      this.store.update(task.id, {
+        status: 'failed',
+        resultStatus: 'failed',
+        resultSummary: `server restart — task being resumed as ${created.id}`,
+        errorMessage: 'server restart',
+        completedAt: new Date().toISOString().replace('T', ' ').slice(0, 19),
+      })
+      // The max duration keeps counting from the original start.
+      return task.startedAt ? this.store.update(created.id, { startedAt: task.startedAt })! : created
+    })()
   }
 
   private buildRecoveryNote(task: Task): string {

@@ -3,6 +3,7 @@ import type { Database } from './database.js'
 import type { SettingsThinkingLevel } from './contracts/settings.js'
 import { normalizeThinkingLevel } from './thinking-level.js'
 import { getBootstrapAdminId } from './user-scope.js'
+import type { TaskOverrides } from './task-runner.js'
 
 export type TaskStatus = 'running' | 'paused' | 'completed' | 'failed'
 export type TaskTriggerType = 'user' | 'agent' | 'cronjob' | 'heartbeat' | 'consolidation'
@@ -46,6 +47,12 @@ export interface Task {
   ownerUserId: number | null
 }
 
+/** The conditions a task was started under that are not visible on its row, needed to recover it after a restart. */
+export interface TaskRunConfig {
+  providerId: string
+  overrides: TaskOverrides
+}
+
 export interface CreateTaskInput {
   name: string
   prompt: string
@@ -64,6 +71,8 @@ export interface CreateTaskInput {
   sessionId?: string
   /** Defaults to the bootstrap admin (system jobs without a user). */
   ownerUserId?: number
+  /** How many server restarts this piece of work was already recovered from. */
+  recoveryCount?: number
 }
 
 export interface UpdateTaskInput {
@@ -215,6 +224,18 @@ function rowToTask(row: TaskRow): Task {
   }
 }
 
+function parseRunConfig(raw: string | null | undefined): TaskRunConfig | null {
+  if (!raw) return null
+  try {
+    const parsed = JSON.parse(raw) as Partial<TaskRunConfig> | null
+    if (typeof parsed?.providerId !== 'string') return null
+    if (typeof parsed.overrides !== 'object' || parsed.overrides === null) return null
+    return { providerId: parsed.providerId, overrides: parsed.overrides }
+  } catch {
+    return null
+  }
+}
+
 /**
  * Initialize the tasks table in the database
  */
@@ -246,7 +267,9 @@ export function initTasksTable(db: Database): void {
       started_at TEXT,
       completed_at TEXT,
       session_id TEXT,
-      owner_user_id INTEGER
+      owner_user_id INTEGER,
+      run_config TEXT,
+      recovery_count INTEGER NOT NULL DEFAULT 0
     );
 
     CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks(status);
@@ -330,8 +353,8 @@ export class TaskStore {
     const ownerUserId = input.ownerUserId ?? getBootstrapAdminId(this.db)
 
     this.db.prepare(`
-      INSERT INTO tasks (id, name, prompt, status, trigger_type, trigger_source_id, provider, model, is_default_model, thinking_level, max_duration_minutes, session_id, created_at, owner_user_id)
-      VALUES (?, ?, ?, 'running', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO tasks (id, name, prompt, status, trigger_type, trigger_source_id, provider, model, is_default_model, thinking_level, max_duration_minutes, session_id, created_at, owner_user_id, recovery_count)
+      VALUES (?, ?, ?, 'running', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       id,
       input.name,
@@ -346,6 +369,7 @@ export class TaskStore {
       input.sessionId ?? null,
       now,
       ownerUserId,
+      input.recoveryCount ?? 0,
     )
 
     return this.getById(id)!
@@ -461,6 +485,18 @@ export class TaskStore {
     this.db.prepare(`UPDATE tasks SET ${setClauses.join(', ')} WHERE id = ?`).run(...params)
 
     return this.getById(id)
+  }
+
+  saveRunConfig(id: string, runConfig: TaskRunConfig): void {
+    this.db.prepare('UPDATE tasks SET run_config = ? WHERE id = ?').run(JSON.stringify(runConfig), id)
+  }
+
+  /** `runConfig` is `null` when it was never recorded or cannot be read. */
+  getRecoveryState(id: string): { runConfig: TaskRunConfig | null; recoveryCount: number } {
+    const row = this.db.prepare('SELECT run_config, recovery_count FROM tasks WHERE id = ?').get(id) as
+      | { run_config: string | null; recovery_count: number }
+      | undefined
+    return { runConfig: parseRunConfig(row?.run_config), recoveryCount: row?.recovery_count ?? 0 }
   }
 
   /**

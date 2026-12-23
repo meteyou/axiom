@@ -136,10 +136,22 @@ If both checks pass, the task transitions back to `running` and the next `<task_
 
 ### Recovery after a server restart
 
-When the backend restarts, `recoverTasks()` handles every task the database still lists as active:
+After a restart, once the server is up, the backend handles every task the previous process left unfinished:
 
 - **`paused`** tasks are marked `failed` — their in-memory agent is gone. Re-ask the question to start over.
-- **`running`** tasks are restarted as a new task named `<name> (resumed)` with the original prompt. The old row is marked `failed` and its summary points to the new task ID.
+- **`running`** tasks started by a user or the agent are restarted as a new task named `<name> (resumed)` with the original prompt. The old row is marked `failed` and its summary points to the new task ID.
+- **`running`** cronjob, heartbeat and consolidation runs are not resumed. They are marked `failed`, and the next scheduled run starts as usual.
+
+A resumed task runs under its original conditions: the same provider, model and thinking level, disabled tools, custom system prompt and attached skills. The [max duration](./../settings/tasks#max-duration) keeps counting from the original start, including the time the server was down.
+
+A task is marked `failed` instead of resumed when:
+
+- its original tool restrictions are unknown, e.g. because it was started before Axiom recorded them,
+- its model or provider was removed or disabled,
+- its max duration has already passed,
+- it was already resumed three times. This keeps a task that crashes the server from being restarted forever.
+
+Every `running` task that is not resumed reports *"Interrupted by a server restart and not resumed: …"* with the reason, through the same notification as any other failed task.
 
 The resumed prompt carries a `<recovery_context>` block built from the task tool journal (`task_tool_journal` table). The runner writes a journal row *before* each tool call starts and finalizes it when the call ends, so the resumed agent sees:
 
@@ -162,7 +174,7 @@ Each task row stores the requested level (`thinking_level`, `NULL` = background 
 
 The flag `is_default_model` records whether the resulting `(provider, model)` pair came from the system default or was explicitly pinned — useful when you change the default later and want to know which historical tasks were on the old default.
 
-Task creation also accepts [`attached_skills`](#attached-skills) — the same mechanism cronjobs use, applied once at spawn time. Because a one-off task has no schedule row to persist the selection in, the resolved `SKILL.md` contents are injected when the task starts and are not stored on the `tasks` row; restarting a task from the Tasks page therefore starts it without attached skills.
+Task creation also accepts [`attached_skills`](#attached-skills) — the same mechanism cronjobs use, applied once at spawn time. Because a one-off task has no schedule row to persist the selection in, the resolved `SKILL.md` contents are injected when the task starts. The `tasks` row only keeps the skill names, for [recovery after a server restart](#recovery-after-a-server-restart); restarting a task from the Tasks page starts it without attached skills.
 
 ### Long-running tasks and context compaction
 
@@ -227,7 +239,7 @@ This is the deterministic alternative to relying on the agent's routing decision
 
 Missing `SKILL.md` files are skipped with a console warning — the task still runs. Pass `attached_skills: []` to `schedule_write` with `action: "edit"` to clear a cronjob's list.
 
-One difference between the two: a cronjob stores its list in `scheduled_tasks.attached_skills`, so every firing re-reads the current `SKILL.md`. A one-off task resolves the list at spawn time only and does not persist it.
+One difference between the two: a cronjob stores its list in `scheduled_tasks.attached_skills`, so every firing re-reads the current `SKILL.md`. A one-off task resolves the list at spawn time, and again only if it is resumed after a server restart.
 
 ### Persistent state across runs (continuity)
 

@@ -136,6 +136,13 @@ describe('TaskRunner', () => {
   const tmpFiles: string[] = []
   let onTaskCompleteCalls: { taskId: string; injection: string }[] = []
   let onTaskPausedCalls: { taskId: string; injection: string }[] = []
+  let runnerOptions: TaskRunnerOptions
+
+  /** Simulates a restart: the in-memory state is gone, only the database rows are left. */
+  function restartRunner(): void {
+    runner.dispose()
+    runner = new TaskRunner(runnerOptions)
+  }
 
   function tmpDbPath(): string {
     const p = path.join(os.tmpdir(), `axiom-runner-test-${Date.now()}-${Math.random().toString(36).slice(2)}.db`)
@@ -150,7 +157,7 @@ describe('TaskRunner', () => {
     onTaskCompleteCalls = []
     onTaskPausedCalls = []
 
-    const options: TaskRunnerOptions = {
+    runnerOptions = {
       db,
       buildModel: () => ({} as ReturnType<TaskRunnerOptions['buildModel']>),
       getApiKey: async () => 'test-key',
@@ -165,7 +172,7 @@ describe('TaskRunner', () => {
       sessionManager,
     }
 
-    runner = new TaskRunner(options)
+    runner = new TaskRunner(runnerOptions)
   })
 
   afterEach(() => {
@@ -1233,11 +1240,9 @@ describe('TaskRunner', () => {
         triggerType: 'agent',
       })
       store.update(task.id, { status: 'paused', resultStatus: 'question', resultSummary: 'Which DB?' })
+      restartRunner()
 
-      const result = await runner.recoverTasks(
-        () => mockProvider,
-        mockProvider,
-      )
+      const result = await runner.recoverTasks(() => mockProvider)
 
       expect(result.failed).toBe(1)
       const updated = store.getById(task.id)!
@@ -1255,16 +1260,16 @@ describe('TaskRunner', () => {
         sessionId: 'session-restart-test',
       })
       store.update(task.id, { status: 'running', provider: 'test-provider', model: 'test-model' })
+      store.saveRunConfig(task.id, { providerId: mockProvider.id, overrides: {} })
 
       // Add some tool calls for the session
       db.prepare(
         "INSERT INTO tool_calls (session_id, tool_name, input, output, duration_ms, status) VALUES (?, ?, ?, ?, ?, 'success')"
       ).run('session-restart-test', 'file_read', '{"path":"index.ts"}', '"file contents"', 100)
 
-      const result = await runner.recoverTasks(
-        (name) => name === 'test-provider' ? mockProvider : null,
-        mockProvider,
-      )
+      restartRunner()
+
+      const result = await runner.recoverTasks(id => id === mockProvider.id ? mockProvider : null)
 
       expect(result.resumed).toBe(1)
 
@@ -1287,11 +1292,13 @@ describe('TaskRunner', () => {
     function createCrashedTask(sessionId: string) {
       const task = store.create({ name: 'Crashed Task', prompt: 'Ship the release', triggerType: 'agent', sessionId })
       store.update(task.id, { status: 'running', provider: 'test-provider', model: 'test-model' })
+      store.saveRunConfig(task.id, { providerId: mockProvider.id, overrides: {} })
       return task
     }
 
     async function recoverAndGetResumedPrompt(): Promise<string> {
-      await runner.recoverTasks(() => mockProvider, mockProvider)
+      restartRunner()
+      await runner.recoverTasks(() => mockProvider)
       const resumedTask = store.list().find(t => t.name === 'Crashed Task (resumed)')
       expect(resumedTask).toBeDefined()
       return resumedTask!.prompt
@@ -1353,17 +1360,6 @@ describe('TaskRunner', () => {
       subscribeFn!({ type: 'tool_execution_start', toolCallId: 'call-1', toolName: 'shell', args: { command: 'sleep 60' } })
 
       // The process dies mid-call: the in-memory runner is gone, the DB row stays 'running'.
-      runner.dispose()
-      runner = new TaskRunner({
-        db,
-        buildModel: () => ({} as ReturnType<TaskRunnerOptions['buildModel']>),
-        getApiKey: async () => 'test-key',
-        tools: [],
-        onTaskComplete: () => {},
-        onTaskPaused: () => {},
-        sessionManager,
-      })
-
       const prompt = await recoverAndGetResumedPrompt()
 
       expect(store.getById(task.id)!.status).toBe('failed')
@@ -1371,49 +1367,23 @@ describe('TaskRunner', () => {
     })
 
     it('handles recovery with no orphaned tasks', async () => {
-      const result = await runner.recoverTasks(
-        () => mockProvider,
-        mockProvider,
-      )
+      const result = await runner.recoverTasks(() => mockProvider)
 
       expect(result.resumed).toBe(0)
       expect(result.failed).toBe(0)
     })
 
-    it('marks running task as failed when provider is not found and resume fails', async () => {
-      const { Agent } = await import('@earendil-works/pi-agent-core')
-      const MockAgent = Agent as unknown as Mock
+    it('fails and reports a task whose resume cannot be started', async () => {
+      const task = createCrashedTask('unstartable-session')
+      runnerOptions.getApiKey = async () => { throw new Error('No credentials') }
+      restartRunner()
 
-      MockAgent.mockImplementationOnce(function () {
-        return {
-          subscribe: vi.fn(() => () => {}),
-          prompt: vi.fn(async () => {
-            throw new Error('Cannot connect')
-          }),
-          abort: vi.fn(),
-          state: { messages: [] },
-        }
-      })
+      expect(await runner.recoverTasks(() => mockProvider)).toEqual({ resumed: 0, failed: 1 })
 
-      const task = store.create({
-        name: 'Unreachable Task',
-        prompt: 'Work',
-        triggerType: 'agent',
-      })
-      store.update(task.id, { status: 'running', provider: 'unknown-provider', model: 'model' })
-
-      await runner.recoverTasks(
-        () => null,
-        mockProvider,
-      )
-
-      // Should attempt to resume with default provider but the mock throws
-      // Wait for async task to complete
-      await new Promise(resolve => setTimeout(resolve, 200))
-
-      // Original task should be marked as failed (server restart)
-      const original = store.getById(task.id)!
-      expect(original.status).toBe('failed')
+      const resumedTask = store.list().find(t => t.id !== task.id)!
+      expect(resumedTask.status).toBe('failed')
+      expect(resumedTask.errorMessage).toBe('Failed to resume after server restart: No credentials')
+      expect(onTaskCompleteCalls.map(call => call.taskId)).toEqual([resumedTask.id])
     })
   })
 
@@ -2136,7 +2106,7 @@ return 'done';`,
         onTaskComplete: () => {},
         sessionManager,
       })
-      await newRunner.recoverTasks(() => mockProvider, mockProvider)
+      await newRunner.recoverTasks(() => mockProvider)
 
       const resumed = store.list().find(task => task.name === 'Nested Task (resumed)')
       expect(resumed).toBeDefined()
@@ -2775,7 +2745,8 @@ return 'done';`,
       store.update(finished.id, { status: 'completed' })
       journal.recordStarted({ taskId: finished.id, sessionId: null, toolCallId: 'call-1', toolName: 'shell', args: {}, replay: 'unsafe' })
 
-      await runner.recoverTasks(() => mockProvider, mockProvider)
+      restartRunner()
+      await runner.recoverTasks(() => mockProvider)
 
       expect(journal.listForTask(crashed.id)).toEqual([])
       expect(journal.listForTask(finished.id)).toEqual([])

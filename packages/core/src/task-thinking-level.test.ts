@@ -89,7 +89,7 @@ describe('task thinking level', () => {
       isPaused: (taskId: string) => runner.isPaused(taskId),
       getPausedIds: () => runner.getPausedTaskIds(),
       cleanupStalePaused: () => runner.cleanupStalePausedTasks(),
-      recover: (getProvider, defaultProvider) => runner.recoverTasks(getProvider, defaultProvider),
+      recover: getProvider => runner.recoverTasks(getProvider),
     }
   }
 
@@ -103,9 +103,7 @@ describe('task thinking level', () => {
     })
   }
 
-  beforeEach(() => {
-    agentInitialStates.length = 0
-    db = initDatabase(tmpDbPath())
+  function createRunner(backgroundThinkingLevel: TaskRunnerOptions['backgroundThinkingLevel']): void {
     runner = new TaskRunner({
       db,
       buildModel: () => reasoningModel,
@@ -114,8 +112,14 @@ describe('task thinking level', () => {
       memoryDir: undefined,
       onTaskComplete: () => { },
       sessionManager: new SessionManager({ db }),
-      backgroundThinkingLevel: 'low',
+      backgroundThinkingLevel,
     })
+  }
+
+  beforeEach(() => {
+    agentInitialStates.length = 0
+    db = initDatabase(tmpDbPath())
+    createRunner('low')
   })
 
   afterEach(() => {
@@ -164,15 +168,20 @@ describe('task thinking level', () => {
     expect(textOf(result)).toContain('Thinking: max')
   })
 
-  it('recovery keeps the requested thinking level', async () => {
-    const store = runner.getStore()
-    const interrupted = store.create({ name: 'Interrupted', prompt: 'p', triggerType: 'agent', provider: provider.name, thinkingLevel: 'max' })
+  it.each([
+    { requested: 'max', expected: 'max' },
+    { requested: undefined, expected: 'low' },
+  ])('recovery keeps the thinking level a task ran with (requested: $requested)', async ({ requested, expected }) => {
+    const result = await createTool().execute('call-6', { action: 'create', prompt: 'p', name: 'Interrupted', thinking_level: requested })
+    const interruptedId = (result.details as { taskId: string }).taskId
 
-    await runner.recoverTasks(() => provider, provider)
+    runner.dispose()
+    createRunner('high')
+    await runner.recoverTasks(() => provider)
 
-    const resumed = store.list().find(t => t.id !== interrupted.id)!
-    expect(resumed.thinkingLevel).toBe('max')
-    expect(resumed.effectiveThinkingLevel).toBe('max')
+    const resumed = runner.getStore().list().find(t => t.id !== interruptedId)!
+    expect(resumed.effectiveThinkingLevel).toBe(expected)
+    expect(agentInitialStates.at(-1)?.thinkingLevel).toBe(expected)
   })
 
   it('a cronjob run passes its thinking level to the task', async () => {

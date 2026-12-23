@@ -464,6 +464,17 @@ export class TaskScheduler {
     }
   }
 
+  /** Close last-run entries whose task ended while no `watchTaskCompletion` poll was alive, i.e. across a restart. */
+  reconcileLastRunStatuses(): void {
+    for (const scheduledTask of this.scheduledTaskStore.list()) {
+      if (scheduledTask.lastRunStatus !== 'running' || !scheduledTask.lastRunTaskId) continue
+      const status = this.taskStore.getById(scheduledTask.lastRunTaskId)?.status
+      if (status === 'completed' || status === 'failed') {
+        this.scheduledTaskStore.update(scheduledTask.id, { lastRunStatus: status })
+      }
+    }
+  }
+
   /**
    * Dispose the scheduler
    */

@@ -20,10 +20,8 @@ export interface TaskRuntimeTaskBoundary {
   isPaused(taskId: string): boolean
   getPausedIds(): string[]
   cleanupStalePaused(): number
-  recover(
-    getProvider: (name: string) => ProviderConfig | null,
-    defaultProvider: ProviderConfig,
-  ): Promise<{ resumed: number; failed: number }>
+  /** Handle the tasks a previous process left unfinished. Meant to run once, after startup. */
+  recover(getProvider: (id: string) => ProviderConfig | null): Promise<{ resumed: number; failed: number }>
 }
 
 export interface TaskRuntimeScheduleBoundary {
@@ -91,7 +89,11 @@ class PiTaskRuntime implements TaskRuntimeBoundary {
       isPaused: (taskId) => this.runner.isPaused(taskId),
       getPausedIds: () => this.runner.getPausedTaskIds(),
       cleanupStalePaused: () => this.runner.cleanupStalePausedTasks(),
-      recover: (getProvider, defaultProvider) => this.runner.recoverTasks(getProvider, defaultProvider),
+      recover: async (getProvider) => {
+        const result = await this.runner.recoverTasks(getProvider)
+        this.scheduler.reconcileLastRunStatuses()
+        return result
+      },
     }
 
     this.schedules = {
