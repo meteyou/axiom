@@ -1,6 +1,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest'
 import BetterSqlite3 from 'better-sqlite3'
 import { initDatabase } from './database.js'
+import { TaskStore } from './task-store.js'
 import { isValidUsername, validateUsername } from './username.js'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -228,6 +229,24 @@ describe('database', () => {
     const cols2 = db2.prepare('PRAGMA table_info(tool_calls)').all() as { name: string }[]
     expect(cols2.map(col => col.name)).toEqual(colNames)
     db2.close()
+  })
+
+  it('adds the recovery columns to an existing tasks table, idempotently', () => {
+    const dbPath = path.join(os.tmpdir(), `axiom-task-recovery-migration-${Date.now()}.db`)
+    tmpFiles.push(dbPath)
+
+    const before = initDatabase(dbPath)
+    before.exec('ALTER TABLE tasks DROP COLUMN run_config; ALTER TABLE tasks DROP COLUMN recovery_count;')
+    before.exec("INSERT INTO tasks (id, name, prompt, status, trigger_type) VALUES ('t1', 'Old', 'p', 'running', 'agent')")
+    before.close()
+
+    for (let run = 0; run < 2; run++) {
+      const db = initDatabase(dbPath)
+      const store = new TaskStore(db)
+      expect(store.getById('t1')).toMatchObject({ name: 'Old', status: 'running' })
+      expect(store.getRecoveryState('t1')).toEqual({ runConfig: null, recoveryCount: 0 })
+      db.close()
+    }
   })
 
   it('widens token_usage for speech rows and keeps existing rows, idempotently', () => {

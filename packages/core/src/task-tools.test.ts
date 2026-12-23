@@ -74,7 +74,7 @@ describe('task_write create', () => {
       isPaused: (taskId: string) => runner.isPaused(taskId),
       getPausedIds: () => runner.getPausedTaskIds(),
       cleanupStalePaused: () => runner.cleanupStalePausedTasks(),
-      recover: (getProvider, defaultProvider) => runner.recoverTasks(getProvider, defaultProvider),
+      recover: getProvider => runner.recoverTasks(getProvider),
     }
   }
 

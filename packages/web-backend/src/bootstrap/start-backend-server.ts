@@ -1,6 +1,7 @@
 import type { Server } from 'node:http'
 import { startHttpBoundary } from './http-boundary.js'
 import { createRuntimeComposition } from './runtime-composition.js'
+import type { RuntimeComposition } from './runtime-composition.js'
 
 export interface StartBackendServerOptions {
   port?: number
@@ -34,6 +35,8 @@ export async function startBackendServer(options: StartBackendServerOptions = {}
     throw err
   }
 
+  recoverInterruptedTasks(runtimeComposition, logger)
+
   let stopPromise: Promise<void> | null = null
   const stop = (): Promise<void> => {
     if (stopPromise) return stopPromise
@@ -61,6 +64,21 @@ export async function startBackendServer(options: StartBackendServerOptions = {}
     port: httpBoundary.port,
     stop,
   }
+}
+
+/**
+ * Runs only once this process owns the port: a second instance that fails to
+ * start must not resume tasks the first one is still working on.
+ */
+function recoverInterruptedTasks(
+  runtimeComposition: RuntimeComposition,
+  logger: Pick<typeof console, 'log' | 'error'>,
+): void {
+  runtimeComposition.getTaskRuntime().tasks.recover(runtimeComposition.resolveProvider)
+    .then(({ resumed, failed }) => {
+      if (resumed + failed > 0) logger.log(`[axiom] Interrupted tasks: ${resumed} resumed, ${failed} marked as failed`)
+    })
+    .catch((err: unknown) => logger.error('[axiom] Failed to recover interrupted tasks:', err))
 }
 
 // Node's default since v15 is to exit on unhandled rejections, which turns any

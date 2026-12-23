@@ -643,6 +643,12 @@ export function initDatabase(dbPath?: string): Database {
   if (!taskColsForCache.find(c => c.name === 'effective_thinking_level')) {
     db.exec("ALTER TABLE tasks ADD COLUMN effective_thinking_level TEXT")
   }
+  if (!taskColsForCache.find(c => c.name === 'run_config')) {
+    db.exec("ALTER TABLE tasks ADD COLUMN run_config TEXT")
+  }
+  if (!taskColsForCache.find(c => c.name === 'recovery_count')) {
+    db.exec("ALTER TABLE tasks ADD COLUMN recovery_count INTEGER NOT NULL DEFAULT 0")
+  }
 
   // Provider/model task filters can otherwise fall back to a full task scan
   // when the date range is wide or cleared.
