@@ -100,7 +100,7 @@ The runner parses this with `parseTaskOutput` in `task-runner.ts`. If the agent 
 
 If the final turn ends without an answer, the task is marked `failed` instead of `completed` with an empty summary, and the reason becomes the error message:
 
-- **Provider error** — the request failed (HTTP error, dropped stream). The provider's error message is reported.
+- **Provider error** — the request failed (HTTP error, dropped stream) and [retrying](#provider-errors-and-stalled-streams) did not help or was not possible. The provider's error message is reported.
 - **Output token limit hit before any answer text** — the model used up its output budget while still reasoning. When the conversation approaches the model's context window, the output budget shrinks to fit the remaining space, down to a single token. A reasoning model then emits one thinking token and stops. If the error mentions the configured context window, set the model's real context window under **Token limits** in the [Edit Model dialog](../web-ui/providers#edit-model-dialog). Custom OpenAI-compatible models without a value default to 128k.
 - **Turn ended without answer text** — the model finished normally but wrote no text, or only whitespace. Some reasoning models emit only reasoning content and then stop. The error names the model, the stop reason and the output token count.
 - **No assistant response** — the run ended without any assistant message.
@@ -163,6 +163,15 @@ Each task row stores the requested level (`thinking_level`, `NULL` = background 
 The flag `is_default_model` records whether the resulting `(provider, model)` pair came from the system default or was explicitly pinned — useful when you change the default later and want to know which historical tasks were on the old default.
 
 Task creation also accepts [`attached_skills`](#attached-skills) — the same mechanism cronjobs use, applied once at spawn time. Because a one-off task has no schedule row to persist the selection in, the resolved `SKILL.md` contents are injected when the task starts and are not stored on the `tasks` row; restarting a task from the Tasks page therefore starts it without attached skills.
+
+### Provider errors and stalled streams
+
+Tasks handle an unreliable provider like the chat does, with the same [resilience settings](./../settings/agent#resilience):
+
+- **Transient errors** (429, 5xx, timeouts, dropped streams) are retried with exponential backoff. Only the failed model call is repeated: its partial answer is dropped, and finished tool calls are not run again. Lasting errors such as an invalid API key or an exhausted quota fail the task at once.
+- **Silent provider.** If the provider sends nothing until the stall abort threshold, the request is cancelled and retried. Running tools and context compaction do not count as silence.
+
+The retry limit applies to consecutive failures. A successful model response resets it, because a task can make hundreds of model calls. Each retry shows up in the live task viewer. Killing the task or reaching its max duration also ends a pending retry immediately.
 
 ### Long-running tasks and context compaction
 

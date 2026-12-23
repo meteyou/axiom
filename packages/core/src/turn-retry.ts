@@ -83,6 +83,22 @@ export function retryDelayMs(policy: RetryPolicy, attempt: number): number {
   return policy.baseDelayMs * 2 ** (attempt - 1)
 }
 
+/** Resolves `true` when the delay elapsed, `false` when `signal` aborted first. */
+export function sleepUnlessAborted(ms: number, signal: AbortSignal): Promise<boolean> {
+  if (signal.aborted) return Promise.resolve(false)
+  return new Promise<boolean>((resolve) => {
+    const onAbort = () => {
+      clearTimeout(timer)
+      resolve(false)
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort)
+      resolve(true)
+    }, ms)
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
+}
+
 /**
  * Body of the `retry_scheduled` chunk. Channels that can render structured
  * data use `RetryInfo`; this text is the fallback for plain-text channels.

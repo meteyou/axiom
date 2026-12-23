@@ -44,8 +44,8 @@ The on-disk shape is a **superset** of [`SettingsContract`](https://github.com/)
 | `thinkingLevel`                    | `"off" \| "minimal" \| "low" \| "medium" \| "high" \| "xhigh" \| "max"`| `"off"`        | enum                                    | Reasoning effort for the chat agent — see [Agent → Thinking level](../settings/agent#thinking-level).             |
 | `healthMonitorIntervalMinutes`     | `number`                                                          | `5`            | `> 0`                                   | Health-check frequency — see [Health Monitor → Interval](../settings/health-monitor#health-check-interval).       |
 | `uploads`                          | object                                                            | see below      | nested                                  | Upload retention policy.                                                                                          |
-| `watchdog`                         | object                                                            | see below      | nested                                  | Provider-stall thresholds for chat turns.                                                                         |
-| `retry`                            | object                                                            | see below      | nested                                  | Automatic retry of chat turns that hit transient provider errors.                                                 |
+| `watchdog`                         | object                                                            | see below      | nested                                  | Provider-stall thresholds for chat turns and tasks.                                                               |
+| `retry`                            | object                                                            | see below      | nested                                  | Automatic retry of chat turns and tasks that hit transient provider errors.                                                |
 | `compaction`                       | object                                                            | see below      | nested                                  | Context compaction for the main chat and background tasks.                                                        |
 | `healthMonitor`                    | object                                                            | see below      | nested                                  | Provider health checks + fallback.                                                                                |
 | `memoryConsolidation`              | object                                                            | see below      | nested                                  | Nightly memory job.                                                                                               |
@@ -80,6 +80,10 @@ Axiom reacts. The warning is a persisted chat message (`provider_stall`) that is
 updated in place when the provider recovers or the turn is aborted, so it
 survives a page reload.
 
+[Background tasks](../concepts/tasks-and-cronjobs#provider-errors-and-stalled-streams)
+use the same thresholds. They abort and retry the request, but write no stall
+message and do not count towards the stall statistics.
+
 Edited under [Agent → Resilience](../settings/agent#resilience). Values are read
 at the start of every turn, so a save takes effect on the next message without a
 restart.
@@ -105,6 +109,10 @@ selected date range. Only stalls recorded after this feature shipped are counted
 — there is no historical backfill.
 
 ### `retry`
+
+[Background tasks](../concepts/tasks-and-cronjobs#provider-errors-and-stalled-streams)
+use the same settings, but repeat only the failed model call and count
+consecutive failures. The rest of this section describes the chat.
 
 Automatic restart of a chat turn that failed with a transient provider error
 (429, 5xx, timeouts, dropped streams — and a watchdog stall abort). The failed
