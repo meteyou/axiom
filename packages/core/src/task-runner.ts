@@ -1539,7 +1539,7 @@ Hint: Use /kill_task ${task.id} if the task needs to be cleaned up.
       console.error(`[task-runner] Cannot resume task ${taskId}: no sessionId on task`)
       return false
     }
-    const model = {} as Model<Api> // model info is in the agent already
+    const { model } = agent.state
 
     // Create a new RunningTask entry
     const task = this.store.getById(taskId)!
