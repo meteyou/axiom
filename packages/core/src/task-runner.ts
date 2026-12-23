@@ -42,12 +42,21 @@ import {
 import type { LoopDetectionConfig, LoopDetectionResult } from './loop-detection.js'
 import type { TaskEventBus } from './task-event-bus.js'
 import { createAxiomAgent } from './agent-factory.js'
-import { ContextCompactor, describeContextOverflow } from './context-compactor.js'
+import { ContextCompactor, describeContextOverflow, withoutFailedAssistantTail } from './context-compactor.js'
 import type { CompactionUsage } from './context-compactor.js'
 import { estimateMessageTokens } from './compaction.js'
 import type { ContextCompactionInfo } from './contracts/compaction.js'
 import { formatContextCompactionContent, saveContextCompactionNotice } from './context-compaction-notice.js'
-import { loadRetryPolicy } from './turn-retry.js'
+import {
+  formatRetryScheduledContent,
+  isRetryableTurnError,
+  loadRetryPolicy,
+  retryDelayMs,
+  sleepUnlessAborted,
+} from './turn-retry.js'
+import { loadStallThresholds } from './provider-stall.js'
+import { startStallWatchdog } from './stall-watchdog.js'
+import type { StallWatchdog } from './stall-watchdog.js'
 import { getBootstrapAdminId, isMultiUser, resolveUserScope } from './user-scope.js'
 import type { UserScope } from './user-scope.js'
 
@@ -204,6 +213,10 @@ interface RunningTask {
   agent: PiAgent
   compactor: ContextCompactor
   abortController: AbortController
+  /** Watches the model stream while an attempt is running. */
+  stallWatchdog: StallWatchdog | null
+  /** `chat_messages` row of the latest assistant message, removed again when that message is retried. */
+  lastAssistantRowId: number | null
   timeoutTimer: ReturnType<typeof setTimeout> | null
   promptTokens: number
   completionTokens: number
@@ -587,6 +600,8 @@ export class TaskRunner {
         agent,
         compactor,
         abortController,
+        stallWatchdog: null,
+        lastAssistantRowId: null,
         timeoutTimer: null,
         promptTokens: 0,
         completionTokens: 0,
@@ -812,6 +827,7 @@ export class TaskRunner {
     sessionId: string,
     model: Model<Api>,
   ): void {
+    runningTask.stallWatchdog?.recordActivity()
     switch (event.type) {
       case 'message_update': {
         // Emit text deltas to task event bus
@@ -870,6 +886,7 @@ export class TaskRunner {
             .filter((c): c is { type: 'thinking'; thinking: string } => c.type === 'thinking')
             .map(c => c.thinking)
 
+          runningTask.lastAssistantRowId = null
           if (textParts.length > 0 || thinkingParts.length > 0) {
             const content = textParts.join('\n')
             const metadata = JSON.stringify({
@@ -879,10 +896,11 @@ export class TaskRunner {
               model: assistantMsg.model,
             })
             try {
-              this.db.prepare(
+              const inserted = this.db.prepare(
                 `INSERT INTO chat_messages (session_id, user_id, role, content, metadata)
                  SELECT ?, ?, ?, ?, ? WHERE ${SESSION_OWNER_NOT_DELETED}`
               ).run(sessionId, null, 'assistant', content, metadata, sessionId)
+              if (inserted.changes > 0) runningTask.lastAssistantRowId = Number(inserted.lastInsertRowid)
             } catch {
               // Ignore persistence errors — non-critical
             }
@@ -911,6 +929,7 @@ export class TaskRunner {
       }
 
       case 'tool_execution_start': {
+        runningTask.stallWatchdog?.toolCallStarted(event.toolCallId)
         runningTask.toolCallTimers.set(event.toolCallId, Date.now())
         runningTask.toolCallArgs.set(event.toolCallId, event.args)
         this.writeToolJournal(runningTask.taskId, journal => journal.recordStarted({
@@ -935,6 +954,7 @@ export class TaskRunner {
       }
 
       case 'tool_execution_end': {
+        runningTask.stallWatchdog?.toolCallEnded(event.toolCallId)
         const startTime = runningTask.toolCallTimers.get(event.toolCallId) ?? Date.now()
         const durationMs = Date.now() - startTime
         const args = runningTask.toolCallArgs.get(event.toolCallId) ?? {}
@@ -1001,15 +1021,17 @@ export class TaskRunner {
    */
   private async runWithOverflowRecovery(runningTask: RunningTask, run: () => Promise<void>): Promise<void> {
     const { agent, compactor, taskId } = runningTask
-    await run()
+    await this.runWithProviderRetry(runningTask, run)
     const failed = lastAssistantMessage(agent.state.messages)
     if (!failed || this.wasFinalizedElsewhere(taskId) || !compactor.isRecoverableOverflow(failed)) return
 
-    if (!await compactor.recoverFromOverflow(runningTask.abortController.signal)) {
+    const compacted = await compactor.recoverFromOverflow(runningTask.abortController.signal)
+    if (this.wasFinalizedElsewhere(taskId)) return
+    if (!compacted) {
       throwIfProviderOverflow(agent.state.model, failed, 'compaction could not reduce it')
       return
     }
-    await agent.continue()
+    await this.runWithProviderRetry(runningTask, () => agent.continue())
     const retried = lastAssistantMessage(agent.state.messages)
     if (retried && !this.wasFinalizedElsewhere(taskId) && compactor.isRecoverableOverflow(retried)) {
       throwIfProviderOverflow(agent.state.model, retried, 'compacting once did not help')
@@ -1017,11 +1039,99 @@ export class TaskRunner {
   }
 
   /**
+   * Run the agent and, when a transient provider failure ends the run, repeat
+   * the failed model call from the existing transcript. Finished tool calls and
+   * their results stay in it, so they are not executed again. The budget covers
+   * consecutive failures: a model response in between resets it, because a task
+   * can make hundreds of calls.
+   */
+  private async runWithProviderRetry(runningTask: RunningTask, run: () => Promise<void>): Promise<void> {
+    const { agent, taskId, abortController: { signal } } = runningTask
+    const policy = loadRetryPolicy()
+    let lastResponse = lastAssistantMessage(agent.state.messages)
+    let attempt = 0
+    let runNext = run
+
+    while (!signal.aborted) {
+      const error = await this.runAttempt(runningTask, runNext)
+      if (error === null || signal.aborted) return
+
+      const { messages } = agent.state
+      const continuable = withoutFailedAssistantTail(messages)
+      const response = continuable && lastAssistantMessage(continuable)
+      if (response !== lastResponse) {
+        lastResponse = response
+        attempt = 0
+      }
+
+      // More than the failed message missing means a tool call may have run
+      // without its result being recorded; repeating the request could run it again.
+      const canContinue = continuable !== null && continuable.length === messages.length - 1
+      if (!canContinue || !policy.enabled || attempt >= policy.maxRetries) {
+        throw new Error(`Final turn failed: ${error}`)
+      }
+
+      attempt++
+      const retry = { attempt, maxRetries: policy.maxRetries, delayMs: retryDelayMs(policy, attempt), error }
+      console.warn(`[task-runner] Retryable provider error in task ${taskId}: ${error} `
+        + `(retry ${attempt}/${policy.maxRetries} in ${retry.delayMs}ms)`)
+      agent.state.messages = continuable
+      this.discardLastAssistantRow(runningTask)
+      this.emitStatusChange(taskId, 'running', formatRetryScheduledContent(retry))
+
+      if (!await sleepUnlessAborted(retry.delayMs, signal)) return
+      runNext = () => agent.continue()
+    }
+  }
+
+  /** Returns the error when a transient provider failure ended the run, otherwise null. */
+  private async runAttempt(runningTask: RunningTask, run: () => Promise<void>): Promise<string | null> {
+    const { agent, compactor, taskId, abortController } = runningTask
+    let stallError: string | null = null
+    const watchdog = startStallWatchdog({
+      thresholds: loadStallThresholds(),
+      isAborted: () => stallError !== null || abortController.signal.aborted,
+      onStall: stall => console.warn(`[task-runner] Provider slow: ${stall.durationMs}ms idle (task ${taskId})`),
+      onStallEnd: () => {},
+      onAbort: (error) => {
+        stallError = error
+        agent.abort()
+      },
+    })
+    runningTask.stallWatchdog = watchdog
+    try {
+      await run()
+    } finally {
+      watchdog.stop()
+      runningTask.stallWatchdog = null
+    }
+
+    const last = agent.state.messages.at(-1)
+    if (last?.role !== 'assistant') return stallError
+    if (last.stopReason === 'aborted') return stallError
+    if (last.stopReason !== 'error' || compactor.isRecoverableOverflow(last)) return null
+    if (stallError) return stallError
+    return last.errorMessage && isRetryableTurnError(last.errorMessage) ? last.errorMessage : null
+  }
+
+  /** The retried response replaces the partial one, in the task history as well. */
+  private discardLastAssistantRow(runningTask: RunningTask): void {
+    if (runningTask.lastAssistantRowId === null) return
+    try {
+      this.db.prepare('DELETE FROM chat_messages WHERE id = ?').run(runningTask.lastAssistantRowId)
+    } catch (err) {
+      console.error(`[task-runner] Failed to discard the partial response of task ${runningTask.taskId}:`, err)
+    }
+    runningTask.lastAssistantRowId = null
+  }
+
+  /**
    * Mirror compaction progress into the task viewer: live via the event bus,
    * and as a persisted row so the divider survives a reload. The repeated
-   * `running` keepalives are only useful to the chat watchdog.
+   * `running` keepalives only matter to the stall watchdog.
    */
   private handleCompactionEvent(taskId: string, sessionId: string, info: ContextCompactionInfo): void {
+    this.runningTasks.get(taskId)?.stallWatchdog?.recordActivity()
     if (info.status === 'running' && this.announcedCompactions.has(info.compactionId)) return
     this.announcedCompactions.add(info.compactionId)
     if (info.status !== 'running') this.announcedCompactions.delete(info.compactionId)
@@ -1183,8 +1293,7 @@ export class TaskRunner {
     const { taskId } = runningTask
     const reason = `Loop detected (${result.method}): ${result.details}`
 
-    // Abort the agent
-    runningTask.agent.abort()
+    this.stopAgent(runningTask)
     this.cleanupRunningTask(taskId)
 
     const now = new Date().toISOString().replace('T', ' ').slice(0, 19)
@@ -1339,8 +1448,7 @@ Hint: Use /kill_task ${task.id} if the task needs to be cleaned up.
       return
     }
 
-    // Abort the agent
-    runningTask.agent.abort()
+    this.stopAgent(runningTask)
     this.cleanupRunningTask(taskId)
 
     this.store.update(taskId, {
@@ -1486,6 +1594,12 @@ Hint: Use /kill_task ${task.id} if the task needs to be cleaned up.
     return !this.runningTasks.has(taskId)
   }
 
+  /** The agent only knows its current run; the controller also ends a retry backoff or compaction between runs. */
+  private stopAgent(runningTask: RunningTask): void {
+    runningTask.abortController.abort()
+    runningTask.agent.abort()
+  }
+
   /**
    * Clean up a running task's resources
    */
@@ -1549,6 +1663,8 @@ Hint: Use /kill_task ${task.id} if the task needs to be cleaned up.
       agent,
       compactor: pausedTask.compactor,
       abortController: new AbortController(),
+      stallWatchdog: null,
+      lastAssistantRowId: null,
       timeoutTimer: null,
       promptTokens: pausedTask.promptTokens,
       completionTokens: pausedTask.completionTokens,
@@ -1917,7 +2033,7 @@ Hint: Use /kill_task ${task.id} if the task needs to be cleaned up.
 
     // Abort running tasks
     for (const [, runningTask] of this.runningTasks) {
-      runningTask.agent.abort()
+      this.stopAgent(runningTask)
       if (runningTask.timeoutTimer) {
         clearTimeout(runningTask.timeoutTimer)
       }

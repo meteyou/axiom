@@ -115,7 +115,7 @@ How many days uploaded files in `/data/uploads/` are kept before the cleanup job
 
 ## Resilience
 
-How the agent reacts when a provider misbehaves mid-turn. All five fields are read at the **start of every turn**, so a save applies to the next message — no restart needed.
+How the agent reacts when a provider misbehaves mid-turn. All five fields are read at the **start of every turn**, so a save applies to the next message — no restart needed. [Background tasks](../concepts/tasks-and-cronjobs#provider-errors-and-stalled-streams) use the same settings.
 
 ### Automatic retry
 

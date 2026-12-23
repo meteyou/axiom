@@ -4,7 +4,6 @@ import type {
   ResponseChunk,
   RetryInfo,
   StallInfo,
-  StallOutcome,
   TurnErrorCause,
   TurnErrorInfo,
 } from './agent-runtime-types.js'
@@ -20,11 +19,13 @@ import {
   loadStallThresholds,
 } from './provider-stall.js'
 import type { StallThresholds } from './provider-stall.js'
+import { startStallWatchdog } from './stall-watchdog.js'
 import {
   formatRetryScheduledContent,
   isRetryableTurnError,
   loadRetryPolicy,
   retryDelayMs,
+  sleepUnlessAborted,
 } from './turn-retry.js'
 import type { RetryPolicy } from './turn-retry.js'
 
@@ -210,7 +211,6 @@ type AttemptResult =
   | { status: 'aborted' }
   | { status: 'failed'; error: string; retryable: boolean; willRetry: boolean; cause?: TurnErrorCause }
 
-const DEFAULT_WATCHDOG_INTERVAL_MS = 5_000
 const DEFAULT_COMPLETED_TURN_RETENTION_MS = 60_000
 
 function preambleChunks(calls: TurnPreambleToolCall[] | undefined): ResponseChunk[] {
@@ -249,22 +249,6 @@ function updateChatMessage(db: Database, id: number, content: string, metadata: 
   db.prepare('UPDATE chat_messages SET content = ?, metadata = ? WHERE id = ?').run(content, metadata, id)
 }
 
-/** Resolves `true` when the delay elapsed, `false` when `signal` aborted first. */
-function sleepUnlessAborted(ms: number, signal: AbortSignal): Promise<boolean> {
-  if (signal.aborted) return Promise.resolve(false)
-  return new Promise<boolean>((resolve) => {
-    const onAbort = () => {
-      clearTimeout(timer)
-      resolve(false)
-    }
-    const timer = setTimeout(() => {
-      signal.removeEventListener('abort', onAbort)
-      resolve(true)
-    }, ms)
-    signal.addEventListener('abort', onAbort, { once: true })
-  })
-}
-
 /**
  * Owns the full lifecycle of an agent turn, decoupled from any connection.
  *
@@ -278,7 +262,7 @@ export class TurnRunner {
   private readonly getAgent: () => TurnAgentLike | null
   private readonly stallWarnMs?: number
   private readonly stallAbortMs?: number
-  private readonly watchdogIntervalMs: number
+  private readonly watchdogIntervalMs?: number
   private readonly retryPolicyOverrides?: Partial<RetryPolicy>
   private readonly completedTurnRetentionMs: number
   private readonly onTurnStart?: (turn: TurnInfo) => void
@@ -299,7 +283,7 @@ export class TurnRunner {
     this.getAgent = options.getAgent
     this.stallWarnMs = options.stallWarnMs
     this.stallAbortMs = options.stallAbortMs
-    this.watchdogIntervalMs = options.watchdogIntervalMs ?? DEFAULT_WATCHDOG_INTERVAL_MS
+    this.watchdogIntervalMs = options.watchdogIntervalMs
     this.retryPolicyOverrides = options.retryPolicy
     this.completedTurnRetentionMs = options.completedTurnRetentionMs ?? DEFAULT_COMPLETED_TURN_RETENTION_MS
     this.onTurnStart = options.onTurnStart
@@ -612,7 +596,7 @@ export class TurnRunner {
     const transcript = new TurnTranscript(this.db, turn.sessionId, turn.userId)
     const agentUserId = turn.key
     const stall: { error: string | null } = { error: null }
-    const watchdog = this.startStallWatchdog(turn, agent, thresholds, (error) => { stall.error = error })
+    const watchdog = this.watchForStalls(turn, agent, thresholds, (error) => { stall.error = error })
     let failure: { error: string; retryable: boolean; cause?: TurnErrorCause } | null = null
 
     try {
@@ -805,17 +789,7 @@ export class TurnRunner {
   }
 
   /**
-   * Detects silently dead provider streams (e.g. zombie websocket-cached
-   * sockets, halted SSE readers behind dropped HTTP/2 streams). Without this
-   * the chunk loop blocks forever — pi-ai's parseSSE/parseWebSocket never throw
-   * on idle, so no error reaches the runtime, no log line is written, and
-   * consumers stay stuck on "streaming" without ever receiving a `done`.
-   * Transport-agnostic: it sits one layer above SSE/WS so it covers both.
-   *
-   * The clock is paused while tool calls execute: tools run locally between
-   * provider requests and are bounded by their own timeouts. Counting them
-   * would report long shell commands as provider stalls and the hard abort
-   * would kill them and auto-retry the turn, re-running side effects.
+   * Watch one attempt for a silent provider (see {@link startStallWatchdog}).
    *
    * Stalls surface as `stall_warning` / `stall_resolved` chunks (channel
    * agnostic) and as a single `provider_stall` chat row that is updated in
@@ -825,137 +799,90 @@ export class TurnRunner {
    * directly: unlike a user abort it counts as a retryable failure, so the
    * attempt loop decides whether the turn restarts or ends.
    */
-  private startStallWatchdog(
+  private watchForStalls(
     turn: TurnState,
     agent: TurnAgentLike,
     thresholds: StallThresholds,
     onAbort: (error: string) => void,
   ) {
-    let lastActivityAt = Date.now()
-    let active: { startedAt: number; messageId: number | null } | null = null
-    const runningToolCalls = new Set<string>()
+    let messageId: number | null = null
 
-    const db = this.db
-
-    const persistStall = (stall: StallInfo): number | null => {
-      try {
-        return saveChatMessage(
-          this.db,
-          turn.sessionId,
-          turn.userId,
-          'system',
-          formatProviderStallContent(stall),
-          JSON.stringify(buildProviderStallMetadata(stall)),
+    const watchdog = startStallWatchdog({
+      thresholds,
+      intervalMs: this.watchdogIntervalMs,
+      isAborted: () => this.isAttemptAborted(turn),
+      onStall: (stall) => {
+        messageId = this.persistStall(turn, stall)
+        console.warn(
+          `[turn-runner] Provider slow: ${stall.durationMs}ms idle (user=${turn.userId}, `
+          + `session=${turn.sessionId}).`,
         )
-      } catch (err) {
-        console.error('[turn-runner] Failed to persist stall warning:', err)
-        return null
-      }
-    }
-
-    const openStall = (now: number): void => {
-      if (active) return
-      const startedAt = lastActivityAt
-      const stall: StallInfo = {
-        startedAt: new Date(startedAt).toISOString(),
-        durationMs: now - startedAt,
-      }
-      const messageId = persistStall(stall)
-      active = { startedAt, messageId }
-      console.warn(
-        `[turn-runner] Provider slow: ${stall.durationMs}ms idle (user=${turn.userId}, `
-        + `session=${turn.sessionId}).`,
-      )
-      this.emitChunk(turn, {
-        type: 'stall_warning',
-        // `text` mirrors the persisted row content so live rendering and a
-        // history reload show the exact same wording.
-        text: formatProviderStallContent(stall),
-        stall: { ...stall, messageId: messageId ?? undefined },
-      })
-    }
-
-    const closeStall = (now: number, outcome: StallOutcome): void => {
-      if (!active) return
-      const { startedAt, messageId } = active
-      active = null
-
-      const stall: StallInfo = {
-        messageId: messageId ?? undefined,
-        startedAt: new Date(startedAt).toISOString(),
-        resolvedAt: new Date(now).toISOString(),
-        durationMs: now - startedAt,
-        outcome,
-      }
-
-      if (messageId !== null && db) {
-        try {
-          updateChatMessage(
-            db,
-            messageId,
-            formatProviderStallContent(stall),
-            JSON.stringify(buildProviderStallMetadata(stall)),
-          )
-        } catch (err) {
-          console.error('[turn-runner] Failed to resolve stall warning:', err)
+        this.emitChunk(turn, {
+          type: 'stall_warning',
+          // `text` mirrors the persisted row content so live rendering and a
+          // history reload show the exact same wording.
+          text: formatProviderStallContent(stall),
+          stall: { ...stall, messageId: messageId ?? undefined },
+        })
+      },
+      onStallEnd: (ended) => {
+        const stall: StallInfo = { messageId: messageId ?? undefined, ...ended }
+        if (messageId !== null && this.db) {
+          try {
+            updateChatMessage(
+              this.db,
+              messageId,
+              formatProviderStallContent(stall),
+              JSON.stringify(buildProviderStallMetadata(stall)),
+            )
+          } catch (err) {
+            console.error('[turn-runner] Failed to resolve stall warning:', err)
+          }
         }
-      }
 
-      this.emitChunk(turn, {
-        type: 'stall_resolved',
-        text: formatProviderStallContent(stall),
-        stall,
-      })
-    }
-
-    const timer = setInterval(() => {
-      if (this.isAttemptAborted(turn) || runningToolCalls.size > 0) return
-      const now = Date.now()
-      const idleMs = now - lastActivityAt
-      const { warnMs, abortMs } = thresholds
-
-      if (idleMs >= abortMs) {
+        this.emitChunk(turn, {
+          type: 'stall_resolved',
+          text: formatProviderStallContent(stall),
+          stall,
+        })
+      },
+      onAbort: (error, idleMs) => {
         console.error(
           `[turn-runner] Provider stalled ${idleMs}ms (user=${turn.userId}, `
           + `session=${turn.sessionId}). Aborting stream.`,
         )
-        // A hard abort always leaves a stall row behind, even when the warn
-        // threshold never fired (e.g. warn >= abort in a custom config).
-        openStall(now)
-        closeStall(now, 'aborted')
-        onAbort(
-          `Provider stopped responding after ${Math.round(idleMs / 1000)}s. `
-          + `Connection aborted — please retry.`,
-        )
+        onAbort(error)
         turn.attemptController.abort()
         // Propagate abort into pi-agent-core so the underlying SSE fetch /
         // WebSocket gets cancelled (mirrors the /stop command handler).
         agent.abort(turn.key)
-        return
-      }
-
-      if (idleMs >= warnMs) openStall(now)
-      // Never tick coarser than the warn threshold, otherwise a low threshold
-      // would only fire on the next (much later) tick.
-    }, Math.max(1, Math.min(this.watchdogIntervalMs, thresholds.warnMs)))
+      },
+    })
 
     return {
       recordActivity: (chunk: ResponseChunk) => {
-        const now = Date.now()
-        closeStall(now, 'recovered')
-        lastActivityAt = now
+        watchdog.recordActivity()
         if (!chunk.toolCallId) return
-        if (chunk.type === 'tool_call_start') runningToolCalls.add(chunk.toolCallId)
-        else if (chunk.type === 'tool_call_end') runningToolCalls.delete(chunk.toolCallId)
+        if (chunk.type === 'tool_call_start') watchdog.toolCallStarted(chunk.toolCallId)
+        else if (chunk.type === 'tool_call_end') watchdog.toolCallEnded(chunk.toolCallId)
       },
-      /**
-       * Called once the stream is over. A stall still open at that point never
-       * recovered — the turn died while the provider was silent.
-       */
-      stop: () => {
-        clearInterval(timer)
-        closeStall(Date.now(), 'aborted')
-      },
+      stop: () => watchdog.stop(),
+    }
+  }
+
+  private persistStall(turn: TurnState, stall: StallInfo): number | null {
+    try {
+      return saveChatMessage(
+        this.db,
+        turn.sessionId,
+        turn.userId,
+        'system',
+        formatProviderStallContent(stall),
+        JSON.stringify(buildProviderStallMetadata(stall)),
+      )
+    } catch (err) {
+      console.error('[turn-runner] Failed to persist stall warning:', err)
+      return null
     }
   }
 }
